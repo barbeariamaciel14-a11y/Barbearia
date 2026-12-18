@@ -1,0 +1,171 @@
+const {Pool}=require('pg'), crypto=require('crypto'), derive=require('util').promisify(crypto.scrypt)
+const pool=new Pool({connectionString:process.env.DATABASE_URL,max:4})
+const token=()=>crypto.randomBytes(24).toString('hex'),hash=s=>crypto.createHash('sha256').update(s).digest('hex')
+async function password(p,s=token()){return s+':'+(await derive(p,s,64)).toString('hex')}
+module.exports=async(req,res)=>{
+res.setHeader('Cache-Control','no-store')
+const photoId=new URL(req.url||'/api','http://localhost').searchParams.get('photo')
+if(req.method==='GET'&&/^[0-9]{1,9}$/.test(photoId)){
+let connection
+try{
+connection=await pool.connect()
+const row=(await connection.query('select jpeg from photos where id=$1',[photoId])).rows[0]
+if(!row)throw Error()
+res.setHeader('Content-Type','image/jpeg')
+res.setHeader('X-Content-Type-Options','nosniff')
+return res.end(Buffer.from(row.jpeg,'base64'))
+}catch{res.statusCode=404;return res.end()}finally{connection?.release()}
+}
+if(req.method!='POST'||req.headers['x-maciel']!='1'||!process.env.DATABASE_URL)return res.status(403).json({error:'Acesso indisponível'})
+const b=req.body||{},a=b.action,id=Number(b.id)||0,session=hash(req.headers.cookie?.match(/(?:^|; )maciel=(\w+)/)?.[1]||'')
+let started=false,c,reply={},uid=0
+function check(x,m='Operação não permitida'){if(!x)throw Error(m,{cause:'input'})}
+const str=(x,n=150)=>{check(typeof x=='string'&&x.trim()&&x.length<=n,'Confira os campos');return x.trim()}
+const num=(x,max=10000000)=>{let v=Number(x);check(Number.isInteger(v)&&v>=0&&v<=max,'Número inválido');return v}
+const q=async(sql,...args)=>(await c.query(sql,args)).rows,one=async(...args)=>(await q(...args))[0]
+try{
+check(JSON.stringify(b).length<(a==="photo"?1950000:10000))
+c=await pool.connect()
+function fullName(){
+const name=str(b.name).replace(/\s+/g,' ')
+check(name.split(' ').filter(part=>/\p{L}/u.test(part)).length>=2,'Informe nome e sobrenome')
+return name
+}
+function cpfKey(){
+const value=String(b.cpf||'').trim()
+check(/^([0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})$/.test(value),'Informe os 11 dígitos do CPF')
+const digits=value.replace(/\D/g,'')
+check(new Set(digits).size>1,'CPF inválido')
+for(let n=9;n<=10;n++){
+let sum=0
+for(let i=0;i<n;i++)sum+=Number(digits[i])*(n+1-i)
+check((sum*10%11)%10===Number(digits[n]),'CPF inválido. Confira os números.')
+}
+check(process.env.CPF_KEY?.length>=32,'Chave de acesso pendente no servidor')
+return crypto.createHmac('sha256',process.env.CPF_KEY).update(digits).digest('hex')
+}
+let cpf
+if(['login','register','reset'].includes(a)){
+cpf=cpfKey()
+check(typeof b.pass=='string'&&b.pass.length>0,'Informe uma senha')
+let k=cpf+Math.floor(Date.now()/600000)
+check((await one('insert into attempts values($1,1) on conflict(k) do update set n=attempts.n+1 returning n',k)).n<=15,'Tente novamente em 10 minutos')
+}
+await q('begin');started=true
+await q("set local timezone='America/Manaus'")
+if(!['read','slots'].includes(a))await q('select pg_advisory_xact_lock(71902)')
+let me=await one('select id,name,role from people join sessions on uid=id where token=$1 and until_at>now() and active',session)
+uid=me?.id||0
+let owner=me?.role==='dono',staff=me?.role==='barbeiro',cfg=(await one('select info from config')).info
+const cookie=t=>res.setHeader('Set-Cookie','maciel='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(t?604800:0)+(process.env.VERCEL?'; Secure':''))
+const list=async()=>one(`select
+(select json_agg(i) from items i where active or $1) items,
+(select json_agg(p) from (select id,name from people where role='barbeiro' and active)p) barbers,
+(select json_agg(p) from (select id,name,role,rate,active from people where $1 and role!='dono' order by name)p) users,
+(select json_agg(x) from (select a.id,a.label,a.status,a.t,a.finish,a.service,a.client,a.barber,a.price,p.name customer,w.name worker,f.amount,case when $1 or a.barber=$2 then f.commission end commission,f.created paid from agenda a left join people p on client=p.id join people w on barber=w.id left join payments f on booking=a.id where allowed($2,client,barber) order by t)x) bookings,
+(select json_agg(l) from ledger l where uid=$2 or $1) ledger`,owner,uid)
+if(a==='read'){
+let photos=[]
+if((await one("select to_regclass('photos') as t")).t)photos=await q('select f.id,f.title as name,p.name as worker,($1 or author=$2) as editable from photos f join people p on p.id=f.author order by f.id desc',owner,uid)
+reply={me,cfg,photos,...await list()}
+}
+else if(a==='logout'){await q('delete from sessions where token=$1',session);cookie('')}
+else if(['login','reset','register'].includes(a)){
+let p=await one('select * from people where cpf_hash=$1 and active',cpf)
+if(a==='login')check(p&&p.pw===await password(b.pass,p.pw.split(':')[0]),'CPF ou senha incorretos')
+else{
+reply.code=token()
+if(a==='register')p=await one("insert into people(name,cpf_hash,pw,recovery,role) values($1,$2,$3,$4,'cliente') returning id",fullName(),cpf,await password(b.pass),hash(reply.code))
+else{
+check(p&&p.recovery===hash(String(b.code)),'Código inválido')
+await q('update people set pw=$1,recovery=$2 where id=$3',await password(b.pass),hash(reply.code),p.id)
+await q('delete from sessions where uid=$1',p.id)
+}}
+if(process.env.DATABASE_URL==='local'&&process.env.LOCAL_OWNER==='yes'&&a==='register')await q("update people set role='dono' where id=$1 and not exists(select from people where role='dono')",p.id)
+uid=p.id
+let t=token();await q('insert into sessions(token,uid) values($1,$2)',hash(t),uid);cookie(t)
+}else{
+check(me,'Entre na sua conta')
+let old=id&&await one('select *,t>localtimestamp+$3*interval \'1 minute\' editable,t<=localtimestamp started from agenda where id=$1 and allowed($2,client,barber)',id,uid,cfg.notice)
+if(a==='photo'){
+check(owner||staff)
+check(b.consent===true,'Confirme a autorização para publicar.')
+let jpeg
+try{
+const codec=require('jpeg-js')
+let decoded=codec.decode(Buffer.from(b.image,'base64'),{maxResolutionInMP:2,maxMemoryUsageInMB:96})
+jpeg=codec.encode({width:decoded.width,height:decoded.height,data:decoded.data},87).data.toString('base64')
+}catch{check(false,'Foto inválida. Escolha outra imagem.')}
+if(!(await one("select to_regclass('photos') as t")).t)await q("create table if not exists photos(id serial primary key, author int not null references people, title text not null, jpeg text not null, created timestamptz default now());")
+reply.photo=await one('insert into photos(author,title,jpeg) values($1,$2,$3) returning id',uid,str(b.title,80),jpeg)
+}else if(a==='removePhoto'){
+check(owner||staff)
+check(await one('delete from photos where id=$1 and (author=$2 or $3) returning id',id,uid,owner))
+}else if(['book','slots','block'].includes(a)){
+let block=a==='block',barber=staff?uid:num(b.barber)
+check(block?owner||staff:!staff)
+check(await one("select id from people where id=$1 and active and role='barbeiro'",barber))
+check(/^\d{4}-\d\d-\d\d$/.test(b.date),'Escolha uma data')
+let s=block?{minutes:num(b.minutes,1440),name:'Bloqueio',amount:0}:await one("select * from items where active and kind='Serviço' and id=$1",num(b.service))
+check(s&&s.minutes>0,'Selecione o serviço')
+if(id)check(!block&&old?.status==='reservado'&&(owner||old.editable),'Prazo de alteração encerrado')
+if(!block){
+check(cfg.open&&cfg.close&&cfg.days.includes(String(new Date(b.date+'T12:00Z').getUTCDay())),'Fechado nesta data')
+reply.times=(await q(`select to_char(h,'HH24:MI') slot from generate_series($1::date+$2::time,$1::date+$3::time-$4*interval '1 minute',interval '15 minutes') h where h>localtimestamp and not exists(select from agenda where barber=$5 and id<>$6 and status!='cancelado' and tsrange(t,finish) && tsrange(h,h+$4*interval '1 minute'))`,b.date,cfg.open,cfg.close,s.minutes,barber,id)).map(x=>x.slot)
+if(a==='book')check(reply.times.includes(b.time),'Horário indisponível')
+}
+if(a!=='slots'){
+if(block)check(!await one("select id from agenda where barber=$1 and status!='cancelado' and tsrange(t,finish) && tsrange($2::timestamp,$2::timestamp+$3*interval '1 minute')",barber,b.date+' '+b.time,s.minutes),'Horário ocupado')
+let client=block?null:owner?num(b.client):uid
+if(client!==null)check(await one("select id from people where id=$1 and role='cliente' and active",client))
+if(id)await q("update agenda set status='cancelado' where id=$1",id)
+check(/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time))
+reply.booking=await one(`insert into agenda(client,barber,service,label,price,rate,t,finish,status) select $1,id,$3,$4,$5,rate,$6::timestamp,$6::timestamp+$7*interval '1 minute',$8 from people where id=$2 returning id`,client,barber,s.id,s.name,s.amount,b.date+' '+b.time,s.minutes,block?'bloqueado':'reservado')
+}}
+else if(a==='cancel'){
+check(old&&(old.status==='reservado'&&(owner||!staff&&old.editable)||old.status==='bloqueado'&&(owner||staff)),'Cancelamento indisponível')
+await q("update agenda set status='cancelado' where id=$1",id)
+}else if(a==='done'){
+check((owner||staff)&&old?.started&&old.status==='reservado','Verifique o horário e o estado do atendimento')
+await q("update agenda set status='concluído' where id=$1",id)
+await q('insert into ledger(uid,booking,label,points) values($1,$2,$3,$4)',old.client,id,old.label,cfg.points)
+}else if(a==='redeem'){
+let r=await one("select * from items where active and kind='Recompensa' and id=$1",id)
+check(me.role==='cliente'&&r&&Number((await one('select coalesce(sum(points),0) n from ledger where uid=$1',uid)).n)>=r.amount,'Saldo insuficiente')
+await q('insert into ledger(uid,reward,label,points) values($1,$2,$3,$4)',uid,id,r.name,-r.amount)
+}else{
+check(owner)
+if(a==='pay'){
+check(old?.status==='concluído')
+await q('insert into payments(booking,amount,commission) values($1,$2,$3)',id,old.price,Math.round(old.price*old.rate/100))
+}else if(a==='config'){
+check(/^([01]\d|2[0-3]):[0-5]\d$/.test(b.open)&&b.close>b.open&&/^([01]\d|2[0-3]):[0-5]\d$/.test(b.close)&&/^[0-6]+$/.test(b.days)&&/^\d{10,15}$/.test(b.phone),'Confira dias, horários e WhatsApp')
+await q('update config set info=$1',{open:b.open,close:b.close,days:b.days,phone:b.phone,address:str(b.address),points:num(b.points),notice:num(b.notice),logo:b.logo||''})
+}else if(a==='person'){
+check(['cliente','barbeiro'].includes(b.role))
+let args=[fullName(),id?null:cpfKey(),num(b.rate,100)]
+if(id){
+check(await one("update people set name=$1,cpf_hash=coalesce($2,cpf_hash),rate=$3,active=$4 where id=$5 and role=$6 returning id",...args,b.active==='sim',id,b.role))
+await q('delete from sessions where uid=$1',id)
+}else{
+check(typeof b.pass==='string'&&b.pass.length>0,'Informe uma senha');reply.code=token()
+await q('insert into people(name,cpf_hash,rate,role,pw,recovery) values($1,$2,$3,$4,$5,$6)',...args,b.role,await password(b.pass),hash(reply.code))
+}
+}else if(a==='delete'){
+check(!await one("select id from agenda where client=$1 and status='reservado'",id),'Cancele as reservas antes')
+await q("update people set active=false,name='Excluído',email=null,cpf_hash=null,pw=null,recovery=null where id=$1 and role='cliente'",id)
+}else if(a==='item'){
+check(['Serviço','Recompensa','VIP','Cupom','Promoção','Galeria','Avaliação'].includes(b.kind))
+let args=[b.kind,str(b.name),num(b.amount),num(b.minutes,1440),String(b.detail||'').slice(0,900),b.active==='sim']
+check(b.kind!=='Serviço'||args[3]>0,'Informe a duração')
+if(id)await q('update items set kind=$1,name=$2,amount=$3,minutes=$4,detail=$5,active=$6 where id=$7',...args,id)
+else await q('insert into items(kind,name,amount,minutes,detail,active) values($1,$2,$3,$4,$5,$6)',...args)
+}else check(false)
+}}
+if(!['read','slots'].includes(a))await q('insert into audit(actor,action,target) values($1,$2,$3)',uid,a,String(reply.photo?.id||reply.booking?.id||id))
+await q('commit');res.json(reply)
+}catch(e){if(c&&started)await c.query('rollback');res.status(400).json({error:e.cause==='input'?e.message:e.code==='23P01'?'Horário ocupado':e.code==='23505'?'Registro já existente':'Não foi possível concluir. Confira os dados e tente novamente.'})}finally{c?.release()}
+}
+
+
+

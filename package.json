@@ -1,0 +1,19 @@
+{
+  "name": "maciel",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --check public/site.js && node test.cjs",
+    "start": "node local.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "jpeg-js": "^0.4.4",
+    "pg": "^8.23.1"
+  }
+}
