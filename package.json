@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --check public/site.js && node test.cjs",
+    "test": "node --check public/site.js && node test.cjs && node admin.test.cjs",
     "start": "node local.js"
   },
   "keywords": [],
