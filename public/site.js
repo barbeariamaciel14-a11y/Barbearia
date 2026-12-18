@@ -77,10 +77,45 @@ if(!services.length||!barbers.length||!cfg.open)return alert('Agenda ainda não 
 form('Agendar horário',field('service','Serviço',services.map(x=>[x.id,x.name+' · '+money(x.amount)+' · '+x.minutes+' min']),s)+field('barber','Barbeiro',options(barbers),w)+(admin?field('client','Cliente',options(users.filter(x=>x.active&&x.role==='cliente')),bookings.find(x=>x.id===id)?.client):'')+field('date','Data','date',admin?day:''),'Consultar horários',async b=>{
 let {times}=await api('slots',{...b,id});if(!times.length)return alert('Sem vagas. Escolha outra data.')
 form('Pagamento presencial','<p>'+esc(services.find(x=>x.id==b.service).name)+' · '+esc(barbers.find(x=>x.id==b.barber).name)+' · '+b.date+'</p>'+field('time','Horário de Manaus',times,preferred),'Confirmar reserva',x=>save('book',{...b,...x,id}),btn('Voltar','book('+[s,w,id]+')'))})}
+function readAmount(value,points=false){
+ const text=value.trim()
+ if(points)return /^\d+$/.test(text)?Number(text):null
+ if(!/^\d+([,.]\d{1,2})?$/.test(text))return null
+ const [whole,fraction='']=text.split(/[,.]/)
+ return Number(whole+fraction.padEnd(2,'0'))
+}
+function amountField(kind,amount){
+ const points=kind==='Recompensa'
+ const value=amount==null?'':points?String(amount):(amount/100).toFixed(2).replace('.',',')
+ return '<label>'+(points?'Custo em pontos':'Preço (R$)')+'<input required name="amount" type="text" inputmode="'+(points?'numeric':'decimal')+'" placeholder="'+(points?'Ex. 100':'Ex. 25 ou 25,50')+'" value="'+value+'" onfocus="this.select()"></label>'
+}
 function edit(type,id=0,role='cliente',preset){
 let x=(type==='item'?items:users).find(x=>x.id===id)||preset||{},f=(k,l,t='text',v=x[k],o=false)=>field(k,l,t,v,o)
-let fields=type==='item'?f('kind','Categoria',['Serviço','Recompensa','VIP','Cupom','Promoção','Galeria','Avaliação'])+f('name','Nome ou título')+f('detail','Descrição ou URL HTTPS da foto','text',x.detail,true)+f('amount','Preço em centavos ou custo em pontos','number',x.amount||0)+f('minutes','Duração em minutos','number',x.minutes||0):f('name','Nome completo')+(id?'':cpfField())+f('rate','Comissão (%)','number',x.rate||0)+(id?'':f('pass','Senha inicial','password'))
-form(type==='item'?'Catálogo':x.role||role,fields+(id||type==='item'?f('active','Ativo',['sim','não'],x.active===false?'não':'sim'):''),'Salvar',b=>save(type,{...b,id,role:x.role||role}))}
+let fields=type==='item'?f('kind','Categoria',['Serviço','Recompensa','VIP','Cupom','Promoção','Galeria','Avaliação'])+f('name','Nome ou título')+f('detail','Descrição ou URL HTTPS da foto','text',x.detail,true)+'<div id=amountBox>'+amountField(x.kind,x.amount)+'</div>'+f('minutes','Duração em minutos','number',x.minutes||0):f('name','Nome completo')+(id?'':cpfField())+f('rate','Comissão (%)','number',x.rate||0)+(id?'':f('pass','Senha inicial','password'))
+form(type==='item'?'Catálogo':x.role||role,fields+(id||type==='item'?f('active','Ativo',['sim','não'],x.active===false?'não':'sim'):''),'Salvar',b=>{
+ if(type==='item'){
+ const points=b.kind==='Recompensa'
+ b.amount=readAmount(b.amount,points)
+ if(b.amount===null)return alert(points?'Informe pontos inteiros.':'Informe o preço em reais, como 25 ou 25,50.')
+ }
+ return save(type,{...b,id,role:x.role||role})
+})
+if(type==='item'){
+ const kind=box.querySelector('[name=kind]'),area=box.querySelector('#amountBox')
+ let previous=kind.value
+ function refresh(){
+ if((previous==='Recompensa')!==(kind.value==='Recompensa'))area.innerHTML=amountField(kind.value,kind.value===x.kind?x.amount:null)
+ previous=kind.value
+ const hidden=['Galeria','Avaliação'].includes(kind.value)
+ area.hidden=hidden
+ const input=area.querySelector('input')
+ input.required=!hidden
+ if(hidden)input.value='0'
+ }
+ kind.onchange=refresh
+ refresh()
+}
+}
 function config(){
 form('Funcionamento',Object.entries({days:'Dias · 0 domingo a 6 sábado, ex. 123456',open:'Abertura',close:'Fechamento',phone:'WhatsApp com DDI, somente números',address:'Endereço',points:'Pontos por atendimento',notice:'Antecedência para alterações (min)',logo:'Logo · URL HTTPS'}).map(([k,v])=>field(k,v,['open','close'].includes(k)?'time':['points','notice'].includes(k)?'number':'text',cfg[k],k==='logo')).join(''),'Salvar',b=>save('config',b))}
 function block(w=workerId,start='',minutes=''){if(admin&&!barbers.length)return alert('Cadastre um barbeiro ativo antes de bloquear horários.');form('Bloquear horário',(admin?field('barber','Profissional',options(barbers),w):'')+field('date','Data','date',day)+field('time','Início','time',start)+field('minutes','Minutos','number',minutes),'Bloquear',b=>save('block',b))}
