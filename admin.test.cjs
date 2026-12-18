@@ -9,4 +9,5 @@ bookings=[{id:1,t:day+'T10:00:00',finish:day+'T10:30:00',customer:'Cliente Teste
 dashboard();assert(main.innerHTML.includes('Agenda do dia'))
 sections.forEach((name,i)=>{ownerPanel(i);assert(main.innerHTML.includes('class="workspace"'));if(i===5)assert(main.innerHTML.includes('28,00'));console.log(name,'OK')})
 admin=false;main.innerHTML='';ownerPanel(5);assert.equal(main.innerHTML,'')
-`,{document:{querySelector:()=>({})},assert,console,location:{hash:''},scrollTo(){}})
+`,{document:{querySelector:()=>({})},assert,console,location:{hash:'',pathname:'/admin'},scrollTo(){}})
+

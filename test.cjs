@@ -3,9 +3,9 @@ pg.Pool=class{connect(){return {query:(s,v)=>db.query(({begin:'savepoint step',c
 const api=require('./api')
 async function run(){
 db=await require('./embedded.cjs')();await db.query('begin')
-let cookie='',pass='7',cpf='529.982.247-25'
+let portal=false,cookie='',pass='7',cpf='529.982.247-25'
 async function call(action,data={},fail=false){
-let out;await api({headers:{cookie,'x-maciel':'1'},method:'POST',body:{action,...data}}, {setHeader(k,v){if(k==='Set-Cookie')cookie=v.split(';')[0]},status(){return this},json(x){out=x}})
+let out;await api({headers:{cookie,'x-maciel-admin':portal?'1':'0','x-maciel':'1'},method:'POST',body:{action,...data}}, {setHeader(k,v){if(k==='Set-Cookie')cookie=v.split(';')[0]},status(){return this},json(x){out=x}})
 console.log(action,out.error||'OK');assert.equal(!!out.error,fail);return out}
 await call('read')
 await call('register',{name:'Teste Local',cpf,pass:''},true)
@@ -19,11 +19,23 @@ await call('register',{name:'Teste Local',cpf:'52998224724',pass},true)
 await call('register',{name:'Teste Local',cpf:'11111111111',pass},true)
 await call('register',{name:'Teste',cpf:'11144477735',pass},true)
 assert(!JSON.stringify(await call('read')).includes('cpf_hash'))
-await db.query("update people set role='dono' where name='Teste Local'")
+portal=true
+await call('login',{cpf,pass},true)
+process.env.ADMIN_SETUP_KEY='test'.repeat(8)
+let setup={name:'Proprietário Local',cpf:'39053344705',pass}
+await call('register',setup,true)
+setup.setup=process.env.ADMIN_SETUP_KEY
+await call('register',setup)
+assert.equal((await call('read')).me.role,'dono')
+await call('register',setup,true)
+portal=false
+await call('login',setup,true)
+portal=true
+await call('login',setup)
 await call('config',{days:'0123456',open:'09:00',close:'18:00',address:'teste',phone:'5500000000000',notice:0,points:10})
 await call('person',{role:'barbeiro',cpf:'11144477735',name:'B Teste',pass,rate:20})
 await call('item',{kind:'Serviço',name:'Teste',minutes:45,amount:1000,active:'sim'})
-let d=await call('read'),owner=cookie
+let d=await call('read'),owner=cookie;portal=false
 await call('register',{name:'C Teste',cpf:'12345678909',pass})
 let customer=cookie,b={service:d.items.find(x=>x.name==='Teste').id,barber:d.barbers.find(x=>x.name==='B Teste').id,date:'2032-05-05',time:'09:00'}
 await call('slots',b)
@@ -38,7 +50,7 @@ await call('photo',{...photo,consent:false},true)
 await call('photo',{...photo,image:'bad'},true)
 const pic=(await call('photo',photo)).photo
 let staffCookie=cookie
-cookie=customer
+portal=false;cookie=customer
 await call('photo',photo,true)
 await call('removePhoto',pic,true)
 assert.equal((await call('read')).photos[0].editable,false)
@@ -46,10 +58,11 @@ cookie=staffCookie
 await call('removePhoto',pic)
 assert.equal((await call('read')).photos.length,0)
 await call('done',{id});await call('done',{id},true)
-cookie=owner;await call('pay',{id});await call('pay',{id},true)
-cookie=customer;d=await call('read');assert.equal(d.ledger[0].points,10);assert.equal(d.bookings[0].commission,null);cookie=owner;assert.equal((await call("read")).bookings[0].commission,200)
+portal=true;cookie=owner;await call('pay',{id});await call('pay',{id},true)
+portal=false;cookie=customer;d=await call('read');assert.equal(d.ledger[0].points,10);assert.equal(d.bookings[0].commission,null);portal=true;cookie=owner;assert.equal((await call("read")).bookings[0].commission,200)
 }
 run().catch(e=>{console.error(e.message);process.exitCode=1}).finally(async()=>{await db.query('rollback');await db.close()})
+
 
 
 

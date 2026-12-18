@@ -1,10 +1,11 @@
+const adminRoute=location.pathname.replace(/\/$/,'')==='/admin'
 const main=document.querySelector('main'),modal=document.querySelector('dialog'),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;').replaceAll('>','&gt;'),money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),img=x=>/^https:\/\//.test(x)?'<img referrerpolicy="no-referrer" alt="Barbearia Maciel" src="'+esc(x)+'">':''
 const catalog=[{"name":"Corte tradicional","detail":"Corte na tesoura ou máquina com acabamento.","amount":3500,"kind":"Serviço"},{"name":"Corte + barba","detail":"Combo completo para renovar o visual.","amount":6000,"kind":"Serviço"},{"name":"Barba","detail":"Modelagem e acabamento.","amount":3000,"kind":"Serviço"},{"name":"Sobrancelha","detail":"Limpeza e alinhamento.","amount":1500,"kind":"Serviço"},{"name":"Pezinho","detail":"Contorno e acabamento.","amount":1200,"kind":"Serviço"},{"name":"Corte infantil","detail":"Corte para os pequenos.","amount":3000,"kind":"Serviço"}]
 let portfolio=[];let me,cfg,items,barbers,users,bookings,ledger,admin,client,pending
 const btn=(title,fn)=>'<button type="button" class=line onclick="'+fn+'">'+esc(title)+'</button>',cards=(arr,f)=>'<div class=grid>'+ (arr.length?arr.map(x=>'<article>'+f(x)+'</article>').join(''):'<p>Nenhum registro disponível.</p>')+'</div>'
 async function api(action,data={}){
 document.body.classList.add('loading')
-try{let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Maciel':'1'},body:JSON.stringify({...data,action})}),v=await r.json();if(v.error)throw Error(v.error);return v}
+try{let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Maciel':'1','X-Maciel-Admin':adminRoute?'1':'0'},body:JSON.stringify({...data,action})}),v=await r.json();if(v.error)throw Error(v.error);return v}
 catch(e){alert(e.message);throw e}finally{document.body.classList.remove('loading')}}
 async function load(panel=false){
 let d=await api('read');me=d.me;cfg=d.cfg;[items,barbers,users,bookings,ledger]=['items','barbers','users','bookings','ledger'].map(k=>d[k]||[])
@@ -12,6 +13,14 @@ admin=me?.role==='dono';client=me?.role==='cliente'
 access.textContent=me?'Meu painel':'Minha conta'
 if(img(cfg.logo))brand.innerHTML=img(cfg.logo)
 portfolio=[...(d.photos||[]).map(p=>({...p,url:'/api?photo='+p.id})),...items.filter(x=>x.active&&x.kind==='Galeria'&&img(x.detail)).map(x=>({...x,url:x.detail,worker:'Barbearia Maciel'}))]
+if(adminRoute){
+ document.title='Administração · Barbearia Maciel'
+ document.querySelector('header nav').hidden=true
+ access.textContent='Voltar ao site'
+ access.onclick=()=>location.assign('/')
+ if(admin)return dashboard()
+ return ownerLogin(d.setup?'register':'login')
+}
 galleryLink.hidden=false
 if(panel&&me)return dashboard()
 let group=k=>items.filter(x=>x.active&&x.kind===k)
@@ -26,7 +35,7 @@ main.innerHTML=`<section id="hero"><small>Barbearia Maciel · Desde 2021</small>
 <section id="equipe"><div class="about">${brand.innerHTML}<div><small>A barbearia</small><h2>Barbearia Maciel</h2><p>Desde 2021, cada corte começa com uma conversa. A gente ouve o que você quer, combina o comprimento e cuida dos detalhes, do contorno da barba ao acabamento na nuca.</p>${barbers.length?cards(barbers,x=>'<h3>'+esc(x.name)+'</h3>'+btn('Ver agenda','book(0,'+x.id+')')):''}</div></div></section>
 ${galleryView()}
 ${reviews.length?'<section><h2>Avaliações</h2>'+cards(reviews,x=>esc(x.detail)+'<p>'+esc(x.name)+'</p>')+'</section>':''}
-<footer id="contato"><small>Atendimento</small><h2>Seu próximo corte</h2>${cfg.phone?'<p>'+esc(cfg.address)+'<br>'+esc(cfg.open)+' – '+esc(cfg.close)+' · '+[...cfg.days].map(n=>['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][n]).join(', ')+'</p><a class=btn href="https://wa.me/'+cfg.phone+'">WhatsApp　↗</a>':'<p>Reservas online em breve.</p>'}<button class="line" onclick="account()">Minha conta</button><p>© ${new Date().getFullYear()} Barbearia Maciel</p></footer>`
+<footer id="contato"><small>Atendimento</small><h2>Seu próximo corte</h2>${cfg.phone?'<p>'+esc(cfg.address)+'<br>'+esc(cfg.open)+' – '+esc(cfg.close)+' · '+[...cfg.days].map(n=>['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][n]).join(', ')+'</p><a class=btn href="https://wa.me/'+cfg.phone+'">WhatsApp　↗</a>':'<p>Reservas online em breve.</p>'}<button class="line" onclick="account()">Minha conta</button><p><a href="/admin">Acesso administrativo</a></p><p>© ${new Date().getFullYear()} Barbearia Maciel</p></footer>`
 
 if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView()
 }
@@ -41,6 +50,11 @@ if(r.code)prompt('Guarde o código privado de recuperação. Ele só aparece uma
 else if(!['login','logout'].includes(a))alert('Operação concluída.')
 await load(true)
 if(pending&&client){let p=pending;pending=null;book(...p)}
+}
+function ownerLogin(mode){
+ const setup=mode==='register',reset=mode==='reset'
+ main.innerHTML='<section class="entry"><form><small>Barbearia Maciel</small><h2>'+(setup?'Ativar administrador':reset?'Redefinir senha':'Área administrativa')+'</h2><p>'+(setup?'Use o código privado de ativação do servidor para criar a conta do proprietário.':'Acesso exclusivo do proprietário.')+'</p>'+(setup?field('setup','Código de ativação','password')+field('name','Nome completo'):'')+cpfField()+(reset?field('code','Código de recuperação'):'')+field('pass',reset?'Nova senha':'Senha','password')+'<button>'+(setup?'Criar administrador':reset?'Salvar nova senha':'Entrar no painel')+'</button>'+(setup?'':btn(reset?'Voltar':'Esqueci minha senha',reset?"ownerLogin('login')":"ownerLogin('reset')"))+'</form></section>'
+ main.querySelector('form').onsubmit=e=>{e.preventDefault();save(mode,Object.fromEntries(new FormData(e.target)))}
 }
 function account(){if(me)dashboard();else auth()}
 function cpfField(){

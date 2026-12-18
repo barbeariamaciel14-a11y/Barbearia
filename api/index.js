@@ -17,7 +17,8 @@ return res.end(Buffer.from(row.jpeg,'base64'))
 }catch{res.statusCode=404;return res.end()}finally{connection?.release()}
 }
 if(req.method!='POST'||req.headers['x-maciel']!='1'||!process.env.DATABASE_URL)return res.status(403).json({error:'Acesso indisponível'})
-const b=req.body||{},a=b.action,id=Number(b.id)||0,session=hash(req.headers.cookie?.match(/(?:^|; )maciel=(\w+)/)?.[1]||'')
+const portal=req.headers['x-maciel-admin']==='1',cookieName=portal?'maciel_admin':'maciel'
+const b=req.body||{},a=b.action,id=Number(b.id)||0,session=hash(req.headers.cookie?.split(/;\s*/).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1)||'')
 let started=false,c,reply={},uid=0
 function check(x,m='Operação não permitida'){if(!x)throw Error(m,{cause:'input'})}
 const str=(x,n=150)=>{check(typeof x=='string'&&x.trim()&&x.length<=n,'Confira os campos');return x.trim()}
@@ -55,9 +56,10 @@ await q('begin');started=true
 await q("set local timezone='America/Manaus'")
 if(!['read','slots'].includes(a))await q('select pg_advisory_xact_lock(71902)')
 let me=await one('select id,name,role from people join sessions on uid=id where token=$1 and until_at>now() and active',session)
+if(me&&(me.role==='dono')!==portal)me=null
 uid=me?.id||0
 let owner=me?.role==='dono',staff=me?.role==='barbeiro',cfg=(await one('select info from config')).info
-const cookie=t=>res.setHeader('Set-Cookie','maciel='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(t?604800:0)+(process.env.VERCEL?'; Secure':''))
+const cookie=t=>res.setHeader('Set-Cookie',cookieName+'='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(t?604800:0)+(process.env.VERCEL?'; Secure':''))
 const list=async()=>one(`select
 (select json_agg(i) from items i where active or $1) items,
 (select json_agg(p) from (select id,name from people where role='barbeiro' and active)p) barbers,
@@ -68,10 +70,13 @@ if(a==='read'){
 let photos=[]
 if((await one("select to_regclass('photos') as t")).t)photos=await q('select f.id,f.title as name,p.name as worker,($1 or author=$2) as editable from photos f join people p on p.id=f.author order by f.id desc',owner,uid)
 reply={me,cfg,photos,...await list()}
+if(portal&&!me)reply.setup=!!(process.env.ADMIN_SETUP_KEY?.length>=24&&!await one("select id from people where role='dono'"))
 }
 else if(a==='logout'){await q('delete from sessions where token=$1',session);cookie('')}
 else if(['login','reset','register'].includes(a)){
 let p=await one('select * from people where cpf_hash=$1 and active',cpf)
+if(a==='register'&&portal)check(process.env.ADMIN_SETUP_KEY?.length>=24&&b.setup===process.env.ADMIN_SETUP_KEY&&!await one("select id from people where role='dono'"),'Código de ativação inválido ou já utilizado.')
+if(a!=='register')check(p&&(p.role==='dono')===portal,'CPF ou senha incorretos')
 if(a==='login')check(p&&p.pw===await password(b.pass,p.pw.split(':')[0]),'CPF ou senha incorretos')
 else{
 reply.code=token()
@@ -81,7 +86,7 @@ check(p&&p.recovery===hash(String(b.code)),'Código inválido')
 await q('update people set pw=$1,recovery=$2 where id=$3',await password(b.pass),hash(reply.code),p.id)
 await q('delete from sessions where uid=$1',p.id)
 }}
-if(process.env.DATABASE_URL==='local'&&process.env.LOCAL_OWNER==='yes'&&a==='register')await q("update people set role='dono' where id=$1 and not exists(select from people where role='dono')",p.id)
+if(portal&&a==='register')await q("update people set role='dono' where id=$1",p.id)
 uid=p.id
 let t=token();await q('insert into sessions(token,uid) values($1,$2)',hash(t),uid);cookie(t)
 }else{
