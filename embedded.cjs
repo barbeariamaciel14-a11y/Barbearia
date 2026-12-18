@@ -3,6 +3,7 @@ const {PGlite}=require('@electric-sql/pglite'),{btree_gist}=require('@electric-s
 const db=new PGlite(path,{extensions:{btree_gist}})
 if(!(await db.query("select to_regclass('people') as t")).rows[0].t){await db.exec(require('fs').readFileSync('schema.sql','utf8').replace(/^create extension.*;/,'').replace(/,exclude using gist.*/,' );'))}
 await db.exec("alter table people alter column email drop not null, add column if not exists cpf_hash text unique;")
+await db.exec("ALTER TABLE agenda ADD COLUMN IF NOT EXISTS guest_name text, ADD COLUMN IF NOT EXISTS guest_phone text;")
 process.env.DATABASE_URL='local'
 if(!path)process.env.CPF_KEY=require('crypto').randomBytes(32).toString('hex')
 else{

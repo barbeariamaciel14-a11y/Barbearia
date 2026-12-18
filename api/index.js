@@ -65,7 +65,7 @@ const list=async()=>one(`select
 (select json_agg(i) from items i where active or $1) items,
 (select json_agg(p) from (select id,name from people where role='barbeiro' and active)p) barbers,
 (select json_agg(p) from (select id,name,role,rate,active from people where $1 and role!='dono' order by name)p) users,
-(select json_agg(x) from (select a.id,a.label,a.status,a.t,a.finish,a.service,a.client,a.barber,a.price,p.name customer,w.name worker,f.amount,case when $1 or a.barber=$2 then f.commission end commission,f.created paid from agenda a left join people p on client=p.id join people w on barber=w.id left join payments f on booking=a.id where allowed($2,client,barber) order by t)x) bookings,
+(select json_agg(x) from (select a.id,a.label,a.status,a.t,a.finish,a.service,a.client,a.barber,a.price,coalesce(p.name,a.guest_name) customer,case when $1 then a.guest_phone end phone,w.name worker,f.amount,case when $1 or a.barber=$2 then f.commission end commission,f.created paid from agenda a left join people p on client=p.id join people w on barber=w.id left join payments f on booking=a.id where allowed($2,client,barber) order by t)x) bookings,
 (select json_agg(l) from ledger l where uid=$2 or $1) ledger`,owner,uid)
 if(a==='read'){
 let photos=[]
@@ -110,6 +110,17 @@ check(await one('delete from photos where id=$1 and (author=$2 or $3) returning 
 }else if(['book','slots','block'].includes(a)){
 let block=a==='block',barber=staff?uid:num(b.barber)
 check(block?owner||staff:!staff)
+const guest=!block&&b.client==='guest'
+let guestName=null,guestPhone=null
+if(guest){
+ check(owner)
+ guestName=str(b.guestName,100)
+ check(/\p{L}/u.test(guestName),'Informe o nome do cliente')
+ const raw=str(b.guestPhone,30)
+ check(/^[+()0-9 .-]+$/.test(raw),'Telefone inválido')
+ guestPhone=raw.replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'')
+ check(/^[1-9]\d{9,10}$/.test(guestPhone),'Informe o telefone com DDD')
+}
 check(await one("select id from people where id=$1 and active and role='barbeiro'",barber))
 check(/^\d{4}-\d\d-\d\d$/.test(b.date),'Escolha uma data')
 let s=block?{minutes:num(b.minutes,1440),name:'Bloqueio',amount:0}:await one("select * from items where active and kind='Serviço' and id=$1",num(b.service))
@@ -122,11 +133,11 @@ if(a==='book')check(reply.times.includes(b.time),'Horário indisponível')
 }
 if(a!=='slots'){
 if(block)check(!await one("select id from agenda where barber=$1 and status!='cancelado' and tsrange(t,finish) && tsrange($2::timestamp,$2::timestamp+$3*interval '1 minute')",barber,b.date+' '+b.time,s.minutes),'Horário ocupado')
-let client=block?null:owner?num(b.client):uid
+let client=block||guest?null:owner?num(b.client):uid
 if(client!==null)check(await one("select id from people where id=$1 and role='cliente' and active",client))
 if(id)await q("update agenda set status='cancelado' where id=$1",id)
 check(/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time))
-reply.booking=await one(`insert into agenda(client,barber,service,label,price,rate,t,finish,status) select $1,id,$3,$4,$5,rate,$6::timestamp,$6::timestamp+$7*interval '1 minute',$8 from people where id=$2 returning id`,client,barber,s.id,s.name,s.amount,b.date+' '+b.time,s.minutes,block?'bloqueado':'reservado')
+reply.booking=await one(`insert into agenda(client,barber,service,label,price,rate,t,finish,status,guest_name,guest_phone) select $1,id,$3,$4,$5,rate,$6::timestamp,$6::timestamp+$7*interval '1 minute',$8,$9,$10 from people where id=$2 returning id`,client,barber,s.id,s.name,s.amount,b.date+' '+b.time,s.minutes,block?'bloqueado':'reservado',guestName,guestPhone)
 }}
 else if(a==='cancel'){
 check(old&&(old.status==='reservado'&&(owner||!staff&&old.editable)||old.status==='bloqueado'&&(owner||staff)),'Cancelamento indisponível')
@@ -134,7 +145,7 @@ await q("update agenda set status='cancelado' where id=$1",id)
 }else if(a==='done'){
 check((owner||staff)&&old?.started&&old.status==='reservado','Verifique o horário e o estado do atendimento')
 await q("update agenda set status='concluído' where id=$1",id)
-await q('insert into ledger(uid,booking,label,points) values($1,$2,$3,$4)',old.client,id,old.label,cfg.points)
+if(old.client)await q('insert into ledger(uid,booking,label,points) values($1,$2,$3,$4)',old.client,id,old.label,cfg.points)
 }else if(a==='redeem'){
 let r=await one("select * from items where active and kind='Recompensa' and id=$1",id)
 check(me.role==='cliente'&&r&&Number((await one('select coalesce(sum(points),0) n from ledger where uid=$1',uid)).n)>=r.amount,'Saldo insuficiente')

@@ -14,3 +14,5 @@ create function allowed(who int,customer int,worker int) returns boolean languag
 revoke all on all tables in schema public from public;
 
 create table if not exists photos(id serial primary key, author int not null references people, title text not null, jpeg text not null, created timestamptz default now());
+
+ALTER TABLE agenda ADD COLUMN IF NOT EXISTS guest_name text, ADD COLUMN IF NOT EXISTS guest_phone text;

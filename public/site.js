@@ -71,12 +71,28 @@ const options=xs=>xs.map(x=>[x.id,x.name])
 function book(s=0,w=0,id=0,preferred=''){
 if(!cfg.open||!barbers.length||!items.some(x=>x.active&&x.kind==='Serviço')){form('Agenda em preparação','<p>As reservas online ainda não abriram. Consulte os serviços e valores disponíveis.</p>','Ver serviços',()=>{modal.close();location.href='/#servicos'},cfg.phone?'<a class=btn href="https://wa.me/'+cfg.phone+'">Falar no WhatsApp</a>':'');return}if(!me){pending=[s,w,id];return auth()}
 if(!client&&!admin)return dashboard()
-if(admin&&!users.some(x=>x.active&&x.role==='cliente')){form('Primeiro cliente','<p>Cadastre o cliente para reservar um horário.</p>','Cadastrar cliente',()=>{modal.close();edit('person')});return}
+const previous=bookings.find(x=>x.id===id)
+const customers=users.filter(x=>x.active&&x.role==='cliente')
+const selected=previous?.client||'guest'
+const customerFields=admin?field('client','Cliente',[['guest','Sem cadastro · nome e telefone'],...options(customers)],selected)+'<div id="guestFields">'+field('guestName','Nome do cliente','text',previous?.phone?previous.customer:'')+field('guestPhone','Telefone com DDD','tel',previous?.phone||'')+'</div>':''
 let services=items.filter(x=>x.kind==='Serviço'&&x.active)
 if(!services.length||!barbers.length||!cfg.open)return alert('Agenda ainda não aberta. Consulte a barbearia.')
-form('Agendar horário',field('service','Serviço',services.map(x=>[x.id,x.name+' · '+money(x.amount)+' · '+x.minutes+' min']),s)+field('barber','Barbeiro',options(barbers),w)+(admin?field('client','Cliente',options(users.filter(x=>x.active&&x.role==='cliente')),bookings.find(x=>x.id===id)?.client):'')+field('date','Data','date',admin?day:''),'Consultar horários',async b=>{
+form('Agendar horário',field('service','Serviço',services.map(x=>[x.id,x.name+' · '+money(x.amount)+' · '+x.minutes+' min']),s)+field('barber','Barbeiro',options(barbers),w)+customerFields+field('date','Data','date',admin?day:''),'Consultar horários',async b=>{
 let {times}=await api('slots',{...b,id});if(!times.length)return alert('Sem vagas. Escolha outra data.')
-form('Pagamento presencial','<p>'+esc(services.find(x=>x.id==b.service).name)+' · '+esc(barbers.find(x=>x.id==b.barber).name)+' · '+b.date+'</p>'+field('time','Horário de Manaus',times,preferred),'Confirmar reserva',x=>save('book',{...b,...x,id}),btn('Voltar','book('+[s,w,id]+')'))})}
+const back=box.querySelector('form')
+const customer=b.client==='guest'?b.guestName+' · '+b.guestPhone:customers.find(x=>x.id==b.client)?.name
+form('Pagamento presencial',(admin?'<p>'+esc(customer)+'</p>':'')+'<p>'+esc(services.find(x=>x.id==b.service).name)+' · '+esc(barbers.find(x=>x.id==b.barber).name)+' · '+b.date+'</p>'+field('time','Horário de Manaus',times,preferred),'Confirmar reserva',x=>save('book',{...b,...x,id}),btn('Voltar',''))
+box.lastElementChild.onclick=()=>{box.innerHTML='<h3>Agendar horário</h3>';box.append(back)}
+})
+if(admin){
+ const select=box.querySelector('[name=client]'),guest=box.querySelector('#guestFields')
+ select.onchange=()=>{
+ guest.hidden=select.value!=='guest'
+ guest.querySelectorAll('input').forEach(input=>input.disabled=guest.hidden)
+ }
+ select.onchange()
+}
+}
 function readAmount(value,points=false){
  const text=value.trim()
  if(points)return /^\d+$/.test(text)?Number(text):null
@@ -128,10 +144,10 @@ done.forEach(x=>counts[x.worker]=(counts[x.worker]||0)+1)
 let report=period=>{let groups={};paid.forEach(x=>{let k=x.paid.slice(0,period);groups[k]=(groups[k]||0)+x.amount});return Object.keys(groups).sort().reverse().map(k=>k+' · '+money(groups[k])+'<meter value="'+groups[k]+'" max="'+Math.max(1,...Object.values(groups))+'"></meter>').join('')}
 let html='<section><small>'+me.role+'</small><h2>'+esc(me.name)+'</h2>'+btn('Sair',"save('logout')")+(client||admin?btn('Agendar','book()'):'')+(!client?btn('Bloquear horário','block()'):'')
 if(!client)html='<section><div class="row"><small>'+esc(me.name)+' · '+me.role+'</small>'+btn('Sair',"save('logout')")+'</div><div id="daily">'+daily()+'</div><details><summary>Financeiro e desempenho</summary>'
-if(!client)html+='<article><h3>'+bookings.filter(x=>x.client&&x.status!=='cancelado').length+' agendamentos · '+done.length+' concluídos</h3>Comissões calculadas · '+money(sum(paid,'commission'))+(admin?'<p>'+users.filter(x=>x.active&&x.role==='cliente').length+' clientes ativos · Receita '+money(sum(paid,'amount'))+'</p>'+Object.entries(counts).map(([k,v])=>esc(k)+' · '+v+' atendimentos').join('<br>')+'<h3>Receita mensal</h3>'+report(7)+'<h3>Receita diária</h3>'+report(10)+btn('Imprimir relatório','print()'):'')+'</article>'
+if(!client)html+='<article><h3>'+bookings.filter(x=>x.service&&x.status!=='cancelado').length+' agendamentos · '+done.length+' concluídos</h3>Comissões calculadas · '+money(sum(paid,'commission'))+(admin?'<p>'+users.filter(x=>x.active&&x.role==='cliente').length+' clientes ativos · Receita '+money(sum(paid,'amount'))+'</p>'+Object.entries(counts).map(([k,v])=>esc(k)+' · '+v+' atendimentos').join('<br>')+'<h3>Receita mensal</h3>'+report(7)+'<h3>Receita diária</h3>'+report(10)+btn('Imprimir relatório','print()'):'')+'</article>'
 if(client)html+='<article><small>Cartão fidelidade</small><h2>'+sum(ledger,'points')+' pontos</h2>Favorito · '+esc(Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0]||'Ainda sem atendimentos')+'</article>'+cards(items.filter(x=>['VIP','Promoção','Cupom','Recompensa'].includes(x.kind)),x=>'<small>'+x.kind+'</small><h3>'+esc(x.name)+'</h3>'+esc(x.detail)+(x.kind==='Recompensa'?action('Resgatar · '+x.amount+' pts','redeem',x.id):x.kind==='VIP'?money(x.amount):''))
 if(!client)html+='</details><details><summary>Todos os agendamentos e histórico</summary>'
-for(let history of [false,true])html+='<h3>'+(history?'Histórico':'Agenda')+'</h3>'+cards(bookings.filter(x=>['cancelado','concluído'].includes(x.status)===history),x=>'<small>'+x.status+'</small><h3>'+esc(x.label)+'</h3>'+x.t.slice(0,16).replace('T',' ')+' – '+x.finish.slice(11,16)+'<p>'+esc(x.customer)+' · '+esc(x.worker)+' · '+money(x.price)+'</p>'+(x.paid?'Pago em '+x.paid.slice(0,10)+(!client?' · Comissão '+money(x.commission):''):'')+(history?admin&&!x.paid&&x.status==='concluído'?action('Registrar pagamento','pay',x.id):'':(client||admin||!x.client?action('Cancelar','cancel',x.id):'')+(x.client&&(client||admin)?btn('Remarcar','book('+[x.service,x.barber,x.id]+')'):'')+(!client&&x.client?action('Concluir','done',x.id):'')))
+for(let history of [false,true])html+='<h3>'+(history?'Histórico':'Agenda')+'</h3>'+cards(bookings.filter(x=>['cancelado','concluído'].includes(x.status)===history),x=>'<small>'+x.status+'</small><h3>'+esc(x.label)+'</h3>'+x.t.slice(0,16).replace('T',' ')+' – '+x.finish.slice(11,16)+'<p>'+esc(x.customer)+' · '+esc(x.worker)+' · '+money(x.price)+'</p>'+(x.paid?'Pago em '+x.paid.slice(0,10)+(!client?' · Comissão '+money(x.commission):''):'')+(history?admin&&!x.paid&&x.status==='concluído'?action('Registrar pagamento','pay',x.id):'':(client||admin||!x.service?action('Cancelar','cancel',x.id):'')+(x.service&&(client||admin)?btn('Remarcar','book('+[x.service,x.barber,x.id]+')'):'')+(!client&&x.service?action('Concluir','done',x.id):'')))
 if(!client)html+='</details><details><summary>Galeria de cortes</summary>'+galleryView(true)+'</details>'
 if(client||admin)html+='<h3>Extrato de pontos</h3>'+cards(ledger,x=>x.created.slice(0,10)+' · '+esc(x.label)+' · '+x.points+' pts '+(admin?esc(users.find(u=>u.id===x.uid)?.name):''))
 
@@ -185,6 +201,9 @@ function changeDay(value,worker=workerId){
  workerId=Number(worker)
  document.getElementById('daily').innerHTML=daily()
 }
+function contactLink(x){
+ return admin&&x.phone?'<br><a href="tel:+55'+esc(x.phone)+'">'+esc(x.phone)+'</a>':''
+}
 function daily(){
  const now=localClock(),date=new Date(day+'T12:00Z'),end=moveDay(1)+'T00:00'
  const working=cfg.open&&cfg.days.includes(String(date.getUTCDay()))
@@ -199,7 +218,7 @@ function daily(){
  let html=`<div class="row"><h2>Agenda do dia</h2><div>${btn('Atualizar','load(true)')}${admin?'<button onclick="book(0,workerId)">+ Agendar</button>':''}${btn('Bloquear horário','block()')}</div></div>
  <div class="daynav">${btn('‹ Anterior','changeDay(moveDay(-1))')}${btn('Hoje','changeDay(localClock().slice(0,10))')}${btn('Próximo ›','changeDay(moveDay(1))')}<input aria-label="Data da agenda" type="date" value="${day}" onchange="changeDay(this.value)">${admin?'<select aria-label="Filtrar profissional" onchange="changeDay(day,this.value)"><option value="0">Todos os barbeiros</option>'+team.map(p=>'<option value="'+p.id+'" '+(workerId===p.id?'selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select>':''}</div>
  <h3>${date.toLocaleDateString('pt-BR',{dateStyle:'full',timeZone:'UTC'})}</h3>
- <div class="metrics">${metric('Reservados',count('reservado'))}${metric('Concluídos',count('concluído'))}${metric('Bloqueios',count('bloqueado'))}${admin?metric('Valor dos serviços',money(total(visible.filter(x=>x.client),'price'))):''}</div>
+ <div class="metrics">${metric('Reservados',count('reservado'))}${metric('Concluídos',count('concluído'))}${metric('Bloqueios',count('bloqueado'))}${admin?metric('Valor dos serviços',money(total(visible.filter(x=>x.service),'price'))):''}</div>
  ${next?'<article><small>Próximo cliente</small><h3>'+next.t.slice(11,16)+' · '+esc(next.customer)+'</h3>'+esc(next.label)+' com '+esc(next.worker)+'</article>':''}`
  if(admin&&(!cfg.open||!barbers.length||!services.length))html+='<article><h3>Prepare a agenda</h3>'+(!cfg.open?btn('Definir funcionamento','config()'):'')+(!barbers.length?btn('Cadastrar barbeiro',"edit('person',0,'barbeiro')"):'')+(!services.length?btn('Cadastrar serviço',"edit('item')"):'')+'</article>'
  if(!working)html+='<p>Sem expediente configurado para este dia.</p>'
@@ -224,7 +243,7 @@ function daily(){
  if(x.status==='bloqueado')controls=action('Desbloquear','cancel',x.id)
  if(x.status==='reservado')controls=(admin?btn('Remarcar','book('+[x.service,x.barber,x.id]+')')+action('Cancelar','cancel',x.id):'')+(x.t<=now?action('Concluir','done',x.id):'')
  if(x.status==='concluído'&&admin&&!x.paid)controls=action('Registrar pagamento','pay',x.id)
- line+='<div class="slot"><b>'+(x.t<day?'00:00':hm(x.t))+' – '+(x.finish>=end?'24:00':hm(x.finish))+'</b><span>'+esc(x.customer||'Bloqueado')+'<br><em>'+esc(x.label)+' · '+x.status+'</em></span><div>'+controls+'</div></div>'
+ line+='<div class="slot"><b>'+(x.t<day?'00:00':hm(x.t))+' – '+(x.finish>=end?'24:00':hm(x.finish))+'</b><span>'+esc(x.customer||'Bloqueado')+contactLink(x)+'<br><em>'+esc(x.label)+' · '+x.status+'</em></span><div>'+controls+'</div></div>'
  }
  line+=gap(close)
  html+=(line||'<p>Nenhum horário restante neste dia.</p>')+'</article>'
@@ -276,7 +295,7 @@ function ownerPanel(page=panelPage){
  const title=sections[page]
  let content=page?'<h2>'+title+'</h2>':''
  if(page===0)content='<div id="daily">'+daily()+'</div>'
- if(page===1)content+=btn('Novo agendamento','book()')+searchable([...bookings].reverse(),x=>'<small>'+esc(x.status)+'</small><h3>'+esc(x.customer||'Bloqueio')+'</h3><b>'+brDate(x.t)+' · '+x.t.slice(11,16)+'</b><p>'+esc(x.worker)+' · '+esc(x.label)+'</p>'+btn('Ver dia',"day='"+x.t.slice(0,10)+"';workerId="+x.barber+";ownerPanel(0)"),'Buscar cliente, data, barbeiro ou serviço',['reservado','bloqueado','concluído','cancelado'])
+ if(page===1)content+=btn('Novo agendamento','book()')+searchable([...bookings].reverse(),x=>'<small>'+esc(x.status)+'</small><h3>'+esc(x.customer||'Bloqueio')+contactLink(x)+'</h3><b>'+brDate(x.t)+' · '+x.t.slice(11,16)+'</b><p>'+esc(x.worker)+' · '+esc(x.label)+'</p>'+btn('Ver dia',"day='"+x.t.slice(0,10)+"';workerId="+x.barber+";ownerPanel(0)"),'Buscar cliente, telefone, data ou serviço',['reservado','bloqueado','concluído','cancelado'])
  if(page===2||page===3)content+=peoplePage(page===2?'cliente':'barbeiro')
  if(page===4||page===6){
  const service=page===4
@@ -296,5 +315,6 @@ function ownerPanel(page=panelPage){
 }
 
 load()
+
 
 

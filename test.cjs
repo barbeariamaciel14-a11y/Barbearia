@@ -38,6 +38,27 @@ await call('item',{kind:'Serviço',name:'Teste',minutes:45,amount:1000,active:'s
 let d=await call('read'),owner=cookie;portal=false
 await call('register',{name:'C Teste',cpf:'12345678909',pass})
 let customer=cookie,b={service:d.items.find(x=>x.name==='Teste').id,barber:d.barbers.find(x=>x.name==='B Teste').id,date:'2032-05-05',time:'09:00'}
+const guest={...b,client:'guest',guestName:'Visitante',guestPhone:'(92) 90000-0000',time:'11:00'}
+await call('book',guest,true)
+portal=true;cookie=owner
+await call('book',{...guest,guestPhone:'123'},true)
+const before=(await call('read')).users.length
+const first=(await call('book',guest)).booking.id
+await call('book',guest,true)
+const second=(await call('book',{...guest,id:first,time:'12:00'})).booking.id
+const data=await call('read')
+assert.equal(data.users.length,before)
+assert.equal(data.bookings.find(x=>x.id===first).status,'cancelado')
+const row=data.bookings.find(x=>x.id===second)
+assert.equal(row.phone,'92900000000')
+assert.equal(row.customer,'Visitante')
+assert.equal(row.client,null)
+await db.query("update agenda set t=t-interval '20 years',finish=finish-interval '20 years' where id=$1",[second])
+await call('done',{id:second})
+await call('pay',{id:second})
+assert.equal((await call('read')).ledger,null)
+portal=false;cookie=customer
+assert.equal((await call('read')).bookings,null)
 await call('slots',b)
 let {booking:{id}}=await call('book',b)
 await call('book',{...b,time:'09:15'},true)
@@ -59,9 +80,10 @@ await call('removePhoto',pic)
 assert.equal((await call('read')).photos.length,0)
 await call('done',{id});await call('done',{id},true)
 portal=true;cookie=owner;await call('pay',{id});await call('pay',{id},true)
-portal=false;cookie=customer;d=await call('read');assert.equal(d.ledger[0].points,10);assert.equal(d.bookings[0].commission,null);portal=true;cookie=owner;assert.equal((await call("read")).bookings[0].commission,200)
+portal=false;cookie=customer;d=await call('read');assert.equal(d.ledger[0].points,10);assert.equal(d.bookings[0].commission,null);portal=true;cookie=owner;assert.equal((await call("read")).bookings.find(x=>x.id===id).commission,200)
 }
 run().catch(e=>{console.error(e.message);process.exitCode=1}).finally(async()=>{await db.query('rollback');await db.close()})
+
 
 
 

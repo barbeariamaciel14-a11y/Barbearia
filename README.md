@@ -14,3 +14,4 @@ Galeria de cortes — no painel do proprietário ou barbeiro, escolha Adicionar 
 Acesso por CPF e senha. No modo local, mantenha uma cópia privada de .env.cpf junto ao backup de .localdata. Sem a chave, os CPFs cadastrados não podem ser localizados. Para Neon configure CPF_KEY no servidor antes de cadastrar contas, com 32 bytes aleatórios em hexadecimal. Mantenha a mesma chave em todos os servidores que acessam o mesmo banco. Nunca publique a chave. O código de recuperação é exibido uma vez no cadastro.
 
 
+No painel administrativo, Agenda > Agendar abre a opção Sem cadastro. Informe nome e telefone com DDD. O telefone é visível apenas ao proprietário. Reservas sem conta não geram pontos. Para bancos antigos aplique o ALTER TABLE agenda ao final de schema.sql.
