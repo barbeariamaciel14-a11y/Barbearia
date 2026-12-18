@@ -6,9 +6,15 @@ const btn=(title,fn)=>'<button type="button" class=line onclick="'+fn+'">'+esc(t
 async function api(action,data={}){
 document.body.classList.add('loading')
 try{let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Maciel':'1','X-Maciel-Admin':adminRoute?'1':'0'},body:JSON.stringify({...data,action})}),v=await r.json();if(v.error)throw Error(v.error);return v}
-catch(e){alert(e.message);throw e}finally{document.body.classList.remove('loading')}}
+catch(e){if(action!=='read')alert(e.message);throw e}finally{document.body.classList.remove('loading')}}
 async function load(panel=false){
-let d=await api('read');me=d.me;cfg=d.cfg;[items,barbers,users,bookings,ledger]=['items','barbers','users','bookings','ledger'].map(k=>d[k]||[])
+let d
+try{d=await api('read')}catch{
+ const warning='<div role="alert" style="padding:16px;text-align:center;background:#251e14">Agenda temporariamente indisponível. <button class="line" onclick="location.reload()">Tentar novamente</button></div>'
+ if(adminRoute||panel){main.innerHTML=warning;return}
+ d={cfg:{},offline:true}
+}
+me=d.me;cfg=d.cfg;[items,barbers,users,bookings,ledger]=['items','barbers','users','bookings','ledger'].map(k=>d[k]||[])
 admin=me?.role==='dono';client=me?.role==='cliente'
 access.textContent=me?'Meu painel':'Minha conta'
 if(img(cfg.logo))brand.innerHTML=img(cfg.logo)
@@ -37,6 +43,10 @@ ${galleryView()}
 ${reviews.length?'<section><h2>Avaliações</h2>'+cards(reviews,x=>esc(x.detail)+'<p>'+esc(x.name)+'</p>')+'</section>':''}
 <footer id="contato"><small>Atendimento</small><h2>Seu próximo corte</h2>${cfg.phone?'<p>'+esc(cfg.address)+'<br>'+esc(cfg.open)+' – '+esc(cfg.close)+' · '+[...cfg.days].map(n=>['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][n]).join(', ')+'</p><a class=btn href="https://wa.me/'+cfg.phone+'">WhatsApp　↗</a>':'<p>Reservas online em breve.</p>'}<button class="line" onclick="account()">Minha conta</button><p><a href="/admin">Acesso administrativo</a></p><p>© ${new Date().getFullYear()} Barbearia Maciel</p></footer>`
 
+if(d.offline){
+ main.insertAdjacentHTML('afterbegin',"<div role=alert style='padding:16px;text-align:center'>Agenda e login temporariamente indisponíveis. <button onclick=location.reload()>Tentar novamente</button></div>")
+ for(const el of document.querySelectorAll('button[onclick^="book"],button[onclick="account()"]'))el.disabled=true
+}
 if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView()
 }
 const field=(k,title,t='text',v='',optional=false)=>'<label>'+title+(Array.isArray(t)?'<select name="'+k+'" required>'+t.map(o=>{let [i,n]=Array.isArray(o)?o:[o,o];return '<option value="'+esc(i)+'" '+(i==v?'selected':'')+'>'+esc(n)+'</option>'}).join('')+'</select>':'<input '+(optional?'':'required')+' type="'+t+'" name="'+k+'" value="'+esc(v)+'">')+'</label>'
