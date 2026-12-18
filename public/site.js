@@ -53,7 +53,7 @@ if(pending&&client){let p=pending;pending=null;book(...p)}
 }
 function ownerLogin(mode){
  const setup=mode==='register',reset=mode==='reset'
- main.innerHTML='<section class="entry"><form><small>Barbearia Maciel</small><h2>'+(setup?'Ativar administrador':reset?'Redefinir senha':'Área administrativa')+'</h2><p>'+(setup?'Use o código privado de ativação do servidor para criar a conta do proprietário.':'Acesso exclusivo do proprietário.')+'</p>'+(setup?field('setup','Código de ativação','password')+field('name','Nome completo'):'')+cpfField()+(reset?field('code','Código de recuperação'):'')+field('pass',reset?'Nova senha':'Senha','password')+'<button>'+(setup?'Criar administrador':reset?'Salvar nova senha':'Entrar no painel')+'</button>'+(setup?'':btn(reset?'Voltar':'Esqueci minha senha',reset?"ownerLogin('login')":"ownerLogin('reset')"))+'</form></section>'
+ main.innerHTML='<section class="entry"><form><small>Barbearia Maciel</small><h2>'+(setup?'Ativar administrador':reset?'Redefinir senha':'Área administrativa')+'</h2><p>'+(setup?'Use o código privado de ativação do servidor para criar a conta do proprietário.':'Acesso exclusivo do proprietário.')+'</p>'+(setup?field('setup','Código de ativação','password')+field('name','Nome completo'):'')+'<label>Usuário ou CPF<input name="cpf" autocomplete="username" required></label>'+(reset?field('code','Código de recuperação'):'')+field('pass',reset?'Nova senha':'Senha','password')+'<button>'+(setup?'Criar administrador':reset?'Salvar nova senha':'Entrar no painel')+'</button>'+(setup?'':btn(reset?'Voltar':'Esqueci minha senha',reset?"ownerLogin('login')":"ownerLogin('reset')"))+'</form></section>'
  main.querySelector('form').onsubmit=e=>{e.preventDefault();save(mode,Object.fromEntries(new FormData(e.target)))}
 }
 function account(){if(me)dashboard();else auth()}
@@ -261,4 +261,5 @@ function ownerPanel(page=panelPage){
 }
 
 load()
+
 

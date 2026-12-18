@@ -47,7 +47,8 @@ return crypto.createHmac('sha256',process.env.CPF_KEY).update(digits).digest('he
 }
 let cpf
 if(['login','register','reset'].includes(a)){
-cpf=cpfKey()
+const username=portal&&String(b.cpf||'').trim().toLowerCase()==='master'
+cpf=username?crypto.createHmac('sha256',process.env.CPF_KEY).update('admin:master').digest('hex'):cpfKey()
 check(typeof b.pass=='string'&&b.pass.length>0,'Informe uma senha')
 let k=cpf+Math.floor(Date.now()/600000)
 check((await one('insert into attempts values($1,1) on conflict(k) do update set n=attempts.n+1 returning n',k)).n<=15,'Tente novamente em 10 minutos')
@@ -76,11 +77,11 @@ else if(a==='logout'){await q('delete from sessions where token=$1',session);coo
 else if(['login','reset','register'].includes(a)){
 let p=await one('select * from people where cpf_hash=$1 and active',cpf)
 if(a==='register'&&portal)check(process.env.ADMIN_SETUP_KEY?.length>=24&&b.setup===process.env.ADMIN_SETUP_KEY&&!await one("select id from people where role='dono'"),'Código de ativação inválido ou já utilizado.')
-if(a!=='register')check(p&&(p.role==='dono')===portal,'CPF ou senha incorretos')
-if(a==='login')check(p&&p.pw===await password(b.pass,p.pw.split(':')[0]),'CPF ou senha incorretos')
+if(a!=='register')check(p&&(p.role==='dono')===portal,'Dados de acesso incorretos')
+if(a==='login')check(p&&p.pw===await password(b.pass,p.pw.split(':')[0]),'Dados de acesso incorretos')
 else{
 reply.code=token()
-if(a==='register')p=await one("insert into people(name,cpf_hash,pw,recovery,role) values($1,$2,$3,$4,'cliente') returning id",fullName(),cpf,await password(b.pass),hash(reply.code))
+if(a==='register')p=await one("insert into people(name,cpf_hash,pw,recovery,role) values($1,$2,$3,$4,'cliente') returning id",portal&&String(b.cpf).trim().toLowerCase()==='master'?'master':fullName(),cpf,await password(b.pass),hash(reply.code))
 else{
 check(p&&p.recovery===hash(String(b.code)),'Código inválido')
 await q('update people set pw=$1,recovery=$2 where id=$3',await password(b.pass),hash(reply.code),p.id)
@@ -171,6 +172,7 @@ if(!['read','slots'].includes(a))await q('insert into audit(actor,action,target)
 await q('commit');res.json(reply)
 }catch(e){if(c&&started)await c.query('rollback');res.status(400).json({error:e.cause==='input'?e.message:e.code==='23P01'?'Horário ocupado':e.code==='23505'?'Registro já existente':'Não foi possível concluir. Confira os dados e tente novamente.'})}finally{c?.release()}
 }
+
 
 
 
