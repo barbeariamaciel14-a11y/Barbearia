@@ -174,9 +174,19 @@ await q('delete from sessions where uid=$1',id)
 check(typeof b.pass==='string'&&b.pass.length>0,'Informe uma senha');reply.code=token()
 await q('insert into people(name,cpf_hash,rate,role,pw,recovery,phone,whatsapp,specialties,photo_url) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',...args,role,await password(b.pass),hash(reply.code),phone||null,whatsapp||null,specialties||null,photo||null)
 }
+}else if(a==='deactivateBarber'){
+check(owner,'Somente o proprietário pode alterar barbeiros')
+check(await one("update people set active=false where id=$1 and role='barbeiro' returning id",id),'Barbeiro não encontrado')
+}else if(a==='activateBarber'){
+check(owner,'Somente o proprietário pode alterar barbeiros')
+check(await one("update people set active=true where id=$1 and role='barbeiro' returning id",id),'Barbeiro não encontrado')
 }else if(a==='deleteBarber'){
 check(owner,'Somente o proprietário pode excluir barbeiros')
-check(await one("update people set active=false where id=$1 and role='barbeiro' returning id",id),'Barbeiro não encontrado')
+check(await one("select id from people where id=$1 and role='barbeiro'",id),'Barbeiro não encontrado')
+check(!await one("select id from agenda where barber=$1 limit 1",id),'Este barbeiro possui agendamentos ou histórico. Desative-o para preservar os registros.')
+check(!await one("select id from photos where author=$1 limit 1",id),'Este barbeiro possui fotos vinculadas. Remova as fotos antes de excluir.')
+await q('delete from sessions where uid=$1',id)
+check(await one("delete from people where id=$1 and role='barbeiro' returning id",id),'Não foi possível excluir o barbeiro.')
 }else if(a==='delete'){
 check(!await one("select id from agenda where client=$1 and status='reservado'",id),'Cancele as reservas antes')
 await q("update people set active=false,name='Excluído',email=null,cpf_hash=null,pw=null,recovery=null where id=$1 and role='cliente'",id)
