@@ -69,6 +69,7 @@ await q("create table if not exists product_sales(id serial primary key,product 
 await q("create table if not exists product_entries(id serial primary key,product int not null references products(id),product_name text not null,quantity int not null check(quantity>0),note text,created_at timestamptz default now())")
 await q("create table if not exists product_reservations(id serial primary key,client int not null references people(id),product int not null references products(id),product_name text not null,quantity int not null check(quantity>0),unit_price int not null,status text not null default 'solicitada',created_at timestamptz default now())")
 await q("alter table product_reservations add column if not exists customer_name text")
+await q("alter table product_reservations add column if not exists decision_note text")
 if(owner)await q('alter table people add column if not exists phone text, add column if not exists whatsapp text, add column if not exists specialties text, add column if not exists photo_url text')
 let cfg=(await one('select info from config')).info
 const cookie=t=>res.setHeader('Set-Cookie',cookieName+'='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(t?604800:0)+(process.env.VERCEL?'; Secure':''))
@@ -123,7 +124,20 @@ check(owner||staff)
 check(await one('delete from photos where id=$1 and (author=$2 or $3) returning id',id,uid,owner))
  }else if(a==='listProductReservations'){
  check(owner,'Somente o proprietário pode consultar as reservas')
- reply.productReservations=await q("select r.id,r.product,r.product_name,r.quantity,r.unit_price,r.status,r.created_at,coalesce(nullif(r.customer_name,''),p.name,'Cliente') as customer from product_reservations r left join people p on p.id=r.client order by r.created_at desc limit 200")
+ reply.productReservations=await q("select r.id,r.product,r.product_name,r.quantity,r.unit_price,r.status,r.created_at,r.decision_note,coalesce(nullif(r.customer_name,''),p.name,'Cliente') as customer,coalesce(p.phone,p.whatsapp,'') as phone from product_reservations r left join people p on p.id=r.client order by r.created_at desc limit 200")
+ }else if(a==='updateProductReservation'){
+ check(owner,'Somente o proprietário pode atualizar reservas')
+ const reservationId=num(b.id),status=str(b.status,20),note=typeof b.note==='string'?b.note.trim().slice(0,300):''
+ check(['confirmada','recusada'].includes(status),'Situação inválida')
+ const reservation=await one('select id,product,quantity,status from product_reservations where id=$1 for update',reservationId)
+ check(reservation,'Reserva não encontrada')
+ check(reservation.status==='solicitada','Esta reserva já foi respondida')
+ if(status==='confirmada'){
+  const product=await one('select id,stock from products where id=$1 for update',reservation.product)
+  check(product&&product.stock>=reservation.quantity,'Estoque insuficiente para confirmar esta reserva')
+  await q('update products set stock=stock-$1 where id=$2',reservation.quantity,reservation.product)
+ }
+ reply.reservation=await one('update product_reservations set status=$1,decision_note=$2 where id=$3 returning id,status,decision_note',status,note||null,reservationId)
  }else if(a==='reserveProduct'){
  check(me&&me.role==='cliente'&&!portal,'Entre em uma conta de cliente para reservar produtos')
  const productId=num(b.product),quantity=num(b.quantity,1000000)
