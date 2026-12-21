@@ -304,15 +304,15 @@ function peoplePage(role){
 }
 function confirmDeactivateBarber(id){
  const barber=users.find(x=>x.id===id&&x.role==='barbeiro');if(!barber)return
- box.innerHTML='<h3>Desativar barbeiro?</h3><p><strong>'+esc(barber.name)+'</strong> deixará de receber novos agendamentos. O cadastro e todo o histórico serão mantidos.</p><div class="row"><button type="button" class="line" onclick="modal.close()">Cancelar</button><button type="button" onclick="save('deactivateBarber',{id:${id}})">Desativar</button></div>';modal.showModal()
+ box.innerHTML=`<h3>Desativar barbeiro?</h3><p><strong>${esc(barber.name)}</strong> deixará de receber novos agendamentos. O cadastro e todo o histórico serão mantidos.</p><div class="row"><button type="button" class="line" onclick="modal.close()">Cancelar</button><button type="button" onclick="save('deactivateBarber',{id:${id}})">Desativar</button></div>`;modal.showModal()
 }
 function confirmActivateBarber(id){
  const barber=users.find(x=>x.id===id&&x.role==='barbeiro');if(!barber)return
- box.innerHTML='<h3>Ativar barbeiro?</h3><p>Deseja reativar <strong>'+esc(barber.name)+'</strong> para novos agendamentos?</p><div class="row"><button type="button" class="line" onclick="modal.close()">Cancelar</button><button type="button" onclick="save('activateBarber',{id:${id}})">Ativar</button></div>';modal.showModal()
+ box.innerHTML=`<h3>Ativar barbeiro?</h3><p>Deseja reativar <strong>${esc(barber.name)}</strong> para novos agendamentos?</p><div class="row"><button type="button" class="line" onclick="modal.close()">Cancelar</button><button type="button" onclick="save('activateBarber',{id:${id}})">Ativar</button></div>`;modal.showModal()
 }
 function confirmDeleteBarber(id){
  const barber=users.find(x=>x.id===id&&x.role==='barbeiro');if(!barber)return
- box.innerHTML='<h3>Excluir definitivamente?</h3><p>Deseja realmente excluir <strong>'+esc(barber.name)+'</strong>?</p><p>Esta ação remove o cadastro permanentemente. Só será permitida se não houver agendamentos, atendimentos, comissões ou fotos vinculadas. Se houver histórico, use Desativar para preservá-lo.</p><div class="row"><button type="button" class="line" onclick="modal.close()">Cancelar</button><button type="button" onclick="save('deleteBarber',{id:${id}})">Excluir definitivamente</button></div>';modal.showModal()
+ box.innerHTML=`<h3>Excluir definitivamente?</h3><p>Deseja realmente excluir <strong>${esc(barber.name)}</strong>?</p><p>Esta ação remove o cadastro permanentemente. Só será permitida se não houver agendamentos, atendimentos, comissões ou fotos vinculadas. Se houver histórico, use Desativar para preservá-lo.</p><div class="row"><button type="button" class="line" onclick="modal.close()">Cancelar</button><button type="button" onclick="save('deleteBarber',{id:${id}})">Excluir definitivamente</button></div>`;modal.showModal()
 }
 function barberView(id,tab){
  const barber=users.find(x=>x.id===id&&x.role==='barbeiro');if(!barber)return ownerPanel(3)
