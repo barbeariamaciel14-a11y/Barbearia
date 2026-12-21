@@ -288,16 +288,26 @@ function searchable(list,render,hint,states=[]){
 }
 function peoplePage(role){
  const barber=role==='barbeiro',list=users.filter(x=>x.role===role)
- if(!barber)return btn('Novo cliente',"edit('person',0,'cliente')")+searchable(list,x=>{
+ if(!barber)return btn('＋ Novo cliente',"edit('person',0,'cliente')")+searchable(list,x=>{
  const done=bookings.filter(b=>b.client===x.id&&b.status==='concluído')
- return '<small>'+(x.active?'Ativo':'Inativo')+'</small><h3>'+esc(x.name)+'</h3><p>'+done.length+' atendimentos · '+total(ledger.filter(l=>l.uid===x.id),'points')+' pontos</p>'+btn('Editar',"edit('person',"+x.id+")")+(x.active?action('Excluir','delete',x.id):'')
- },'Buscar por nome',['Ativo','Inativo'])
+ return '<small>'+(x.active?'● Ativo':'○ Inativo')+'</small><h3>'+esc(x.name)+'</h3><p>'+done.length+' atendimentos · '+total(ledger.filter(l=>l.uid===x.id),'points')+' pontos</p><div class="row">'+btn('Editar',"edit('person',"+x.id+")")+(x.active?'<button class="line" onclick="confirmClientStatus('+x.id+',false)">Desativar</button>':'<button class="line" onclick="confirmClientStatus('+x.id+',true)">Ativar</button>')+'<button class="line" onclick="confirmClientDelete('+x.id+')">Excluir</button></div>'
+ },'Buscar cliente pelo nome',['Ativo','Inativo'])
  return '<div class="row"><p>Gerencie perfis, agenda e desempenho da equipe.</p>'+btn('＋ Novo barbeiro',"edit('person',0,'barbeiro')")+'</div>'+searchable(list,x=>{
  const history=bookings.filter(b=>b.barber===x.id&&b.status==='concluído'),appointments=bookings.filter(b=>b.barber===x.id&&b.status!=='cancelado'),paid=appointments.filter(b=>b.paid)
  const avatar=x.photo_url&&/^https:\/\//.test(x.photo_url)?'<img src="'+esc(x.photo_url)+'" alt="Foto de '+esc(x.name)+'" style="width:76px;height:76px;object-fit:cover;border-radius:50%;border:2px solid #dfb873">':'<div style="width:76px;height:76px;border-radius:50%;border:1px solid #dfb873;display:grid;place-items:center;color:#dfb873;font:26px Georgia">'+esc(x.name.split(/\s+/).slice(0,2).map(n=>n[0]||'').join('').toUpperCase())+'</div>'
  return '<div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">'+avatar+'<div><small>'+(x.active?'● Ativo':'○ Inativo')+'</small><h3 style="margin:4px 0">'+esc(x.name)+'</h3><span>'+Number(x.rate||0)+'% de comissão</span></div></div><div class="metrics">'+metric('Atendimentos',history.length)+metric('Agendamentos',appointments.filter(b=>b.status==='reservado').length)+metric('Comissões pagas',money(total(paid,'commission')))+'</div>'+(x.phone?'<p>Telefone: '+esc(x.phone)+'</p>':'')+(x.whatsapp?'<p>WhatsApp: <a target="_blank" rel="noopener" href="https://wa.me/'+esc(x.whatsapp.replace(/\D/g,''))+'">'+esc(x.whatsapp)+'</a></p>':'')+(x.specialties?'<p>Especialidades: '+esc(x.specialties)+'</p>':'')+'<div class="row">'+btn('Editar cadastro',"edit('person',"+x.id+")")+btn('Ver agenda',"workerId="+x.id+";ownerPanel(0)")+btn('Histórico',"barberView("+x.id+",'history')")+btn('Financeiro',"barberView("+x.id+",'finance')")+(x.active?'<button class="line" onclick="confirmDeactivateBarber('+x.id+')">Desativar</button>':'<button class="line" onclick="confirmActivateBarber('+x.id+')">Ativar</button>')+'<button class="line" onclick="confirmDeleteBarber('+x.id+')">Excluir definitivamente</button></div>'
  },'Pesquisar barbeiro pelo nome',['Ativo','Inativo'])
 }
+
+function confirmClientStatus(id,activate){
+ const x=users.find(p=>p.id===id&&p.role==='cliente');if(!x)return
+ box.innerHTML='<h3>'+(activate?'Ativar':'Desativar')+' cliente?</h3><p>'+(activate?'Deseja reativar':'Deseja desativar')+' <strong>'+esc(x.name)+'</strong>?</p><div class="row"><button type="button" class="line" onclick="modal.close()">Cancelar</button><button type="button" onclick="save('+(activate?"'activateClient'":"'deactivateClient'")+',{id:'+id+'})">'+(activate?'Ativar':'Desativar')+'</button></div>';modal.showModal()
+}
+function confirmClientDelete(id){
+ const x=users.find(p=>p.id===id&&p.role==='cliente');if(!x)return
+ box.innerHTML='<h3>Excluir cliente?</h3><p>Deseja excluir <strong>'+esc(x.name)+'</strong> definitivamente?</p><p>A exclusão só será feita se não houver agendamentos ou pontos vinculados. Caso haja histórico, desative o cliente para preservá-lo.</p><div class="row"><button type="button" class="line" onclick="modal.close()">Cancelar</button><button type="button" onclick="save(\'deleteClient\',{id:'+id+'})">Excluir cliente</button></div>';modal.showModal()
+}
+
 function confirmDeactivateBarber(id){
  const barber=users.find(x=>x.id===id&&x.role==='barbeiro');if(!barber)return
  box.innerHTML=`<h3>Desativar barbeiro?</h3><p><strong>${esc(barber.name)}</strong> deixará de receber novos agendamentos. O cadastro e todo o histórico serão mantidos.</p><div class="row"><button type="button" class="line" onclick="modal.close()">Cancelar</button><button type="button" onclick="save('deactivateBarber',{id:${id}})">Desativar</button></div>`;modal.showModal()
