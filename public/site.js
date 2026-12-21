@@ -38,7 +38,7 @@ let gallery=group('Galeria'),reviews=group('Avaliação'),services=group('Servi�
 
 main.innerHTML=`<section id="hero"><small>Barbearia Maciel · Desde 2021</small><h1>Seu estilo.<br><em>Nossa assinatura.</em></h1><p>Corte, barba e acabamento com atenção a cada detalhe. Escolha o visual que combina com você.</p><div><button onclick="book()">${calendar} Agendar horário</button><a class="btn line" href="#servicos">Ver serviços　↓</a></div></section>
 <section id="servicos"><small>O que fazemos</small><h2>Serviços <em>& valores</em></h2><div class="menu">${(services.length?services:catalog).map(x=>`<article><div class="row">${/barba|pezinho|sobrancelha/i.test(x.name)?blade:scissors}<b>${money(x.amount)}</b></div><h3>${esc(x.name)}</h3><p>${esc(x.detail)}</p><div class="row"><span>${x.minutes?x.minutes+' min':'Pagamento no local'}</span>${btn('Agendar　↗','book('+(x.id||0)+')')}</div></article>`).join('')}</div></section>
-<section id="produtos"><small>Para cuidar do seu visual</small><h2>Nossos produtos</h2><div class="menu">${products.filter(x=>x.active!==false).map(x=>'<article>'+(x.image_url?'<img loading="lazy" alt="Foto de '+esc(x.name)+'" src="'+esc(x.image_url)+'" style="width:100%;height:190px;object-fit:contain;border-radius:10px;background:#171411;margin-bottom:12px">':'<div style="height:190px;display:grid;place-items:center;border-radius:10px;background:#201c16;margin-bottom:12px">Sem foto</div>')+'<h3>'+esc(x.name)+'</h3><p><strong>'+money(x.price)+'</strong></p><small>'+(Number(x.stock)>0?'Disponível · '+Number(x.stock)+' em estoque':'Indisponível no momento')+'</small></article>').join('')}</div></section>
+<section id="produtos"><small>Para cuidar do seu visual</small><h2>Nossos produtos</h2><div class="menu">${products.filter(x=>x.active!==false).map(x=>'<article>'+(x.image_url?'<img loading="lazy" alt="Foto de '+esc(x.name)+'" src="'+esc(x.image_url)+'" style="width:100%;height:190px;object-fit:contain;border-radius:10px;background:#171411;margin-bottom:12px">':'<div style="height:190px;display:grid;place-items:center;border-radius:10px;background:#201c16;margin-bottom:12px">Sem foto</div>')+'<h3>'+esc(x.name)+'</h3><p><strong>'+money(x.price)+'</strong></p><small>'+(Number(x.stock)>0?'Disponível · '+Number(x.stock)+' em estoque':'Indisponível no momento')+'</small><label style="display:block;margin:12px 0 8px">Quantidade<input id="product-qty-'+x.id+'" type="number" min="1" max="'+Math.max(1,Number(x.stock)||1)+'" value="1" '+(Number(x.stock)>0?'':'disabled')+' style="width:100%;margin-top:6px"></label><button type="button" '+(Number(x.stock)>0&&cfg.phone?'':'disabled')+' onclick="reserveProduct('+x.id+')" style="width:100%">'+(Number(x.stock)>0?'Reservar pelo WhatsApp':'Indisponível')+'</button>'+(cfg.phone?'':'<small>WhatsApp da barbearia não cadastrado.</small>')+'</article>').join('')}</div></section>
 <section id="equipe"><div class="about">${brand.innerHTML}<div><small>A barbearia</small><h2>Barbearia Maciel</h2><p>Desde 2021, cada corte começa com uma conversa. A gente ouve o que você quer, combina o comprimento e cuida dos detalhes, do contorno da barba ao acabamento na nuca.</p>${barbers.length?cards(barbers,x=>'<h3>'+esc(x.name)+'</h3>'+btn('Ver agenda','book(0,'+x.id+')')):''}</div></div></section>
 ${galleryView()}
 ${reviews.length?'<section><h2>Avaliações</h2>'+cards(reviews,x=>esc(x.detail)+'<p>'+esc(x.name)+'</p>')+'</section>':''}
@@ -75,6 +75,18 @@ function auth(a='login'){
 let title={login:'Entrar',register:'Criar conta',reset:'Redefinir senha'}
 form(title[a],(a==='register'?field('name','Nome completo'):'')+usernameField()+(a==='reset'?field('code','Código de recuperação'):'')+field('pass','Senha','password'),title[a],b=>save(a,b),Object.keys(title).filter(k=>k!==a).map(k=>btn(title[k],"auth('"+k+"')")).join(''))}
 const options=xs=>xs.map(x=>[x.id,x.name])
+function reserveProduct(id){
+ const p=products.find(x=>Number(x.id)===Number(id)&&x.active!==false)
+ if(!p)return alert('Este produto não está disponível.')
+ const input=document.getElementById('product-qty-'+id),qty=Number(input?.value),stock=Number(p.stock)||0
+ if(!Number.isInteger(qty)||qty<1)return alert('Escolha uma quantidade válida.')
+ if(qty>stock)return alert('Temos apenas '+stock+' unidade(s) em estoque.')
+ const raw=String(cfg?.phone||'').replace(/\\D/g,'')
+ if(!raw)return alert('O WhatsApp da barbearia ainda não foi cadastrado em Funcionamento.')
+ const phone=raw.startsWith('55')?raw:'55'+raw
+ const message='Olá! Gostaria de fazer uma reserva de produto na barbearia.\\n\\nProduto: '+p.name+'\\n\\nPreço: '+money(p.price)+'\\n\\nQuantidade: '+qty+'\\n\\nGostaria de confirmar a disponibilidade para retirada.'
+ window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank','noopener')
+}
 function book(s=0,w=0,id=0,preferred=''){
 if(!cfg.open||!barbers.length||!items.some(x=>x.active&&x.kind==='Serviço')){form('Agenda em preparação','<p>As reservas online ainda não abriram. Consulte os serviços e valores disponíveis.</p>','Ver serviços',()=>{modal.close();location.href='/#servicos'},cfg.phone?'<a class=btn href="https://wa.me/'+cfg.phone+'">Falar no WhatsApp</a>':'');return}if(!me){pending=[s,w,id];return auth()}
 if(!client&&!admin)return dashboard()
