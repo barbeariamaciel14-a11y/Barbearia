@@ -167,6 +167,19 @@ await q('delete from sessions where uid=$1',id)
 check(typeof b.pass==='string'&&b.pass.length>0,'Informe uma senha');reply.code=token()
 await q('insert into people(name,cpf_hash,rate,role,pw,recovery,phone,whatsapp,specialties,photo_url) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',...args,role,await password(b.pass),hash(reply.code),phone||null,whatsapp||null,specialties||null,photo||null)
 }
+}else if(a==='deactivateClient'){
+check(owner,'Somente o proprietário pode alterar clientes')
+check(await one("update people set active=false where id=$1 and role='cliente' returning id",id),'Cliente não encontrado')
+}else if(a==='activateClient'){
+check(owner,'Somente o proprietário pode alterar clientes')
+check(await one("update people set active=true where id=$1 and role='cliente' returning id",id),'Cliente não encontrado')
+}else if(a==='deleteClient'){
+check(owner,'Somente o proprietário pode excluir clientes')
+check(await one("select id from people where id=$1 and role='cliente'",id),'Cliente não encontrado')
+check(!await one("select id from agenda where client=$1 limit 1",id),'Este cliente possui agendamentos ou histórico. Desative-o para preservar os registros.')
+check(!await one("select id from ledger where uid=$1 limit 1",id),'Este cliente possui pontos registrados. Desative-o para preservar o histórico.')
+await q('delete from sessions where uid=$1',id)
+check(await one("delete from people where id=$1 and role='cliente' returning id",id),'Não foi possível excluir o cliente.')
 }else if(a==='deactivateBarber'){
 check(owner,'Somente o proprietário pode alterar barbeiros')
 check(await one("update people set active=false where id=$1 and role='barbeiro' returning id",id),'Barbeiro não encontrado')
