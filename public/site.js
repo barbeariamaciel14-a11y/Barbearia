@@ -143,7 +143,17 @@ if(type==='item'){
 }
 }
 function config(){
-form('Funcionamento',Object.entries({days:'Dias · 0 domingo a 6 sábado, ex. 123456',open:'Abertura',close:'Fechamento',phone:'WhatsApp com DDI, somente números',address:'Endereço',points:'Pontos por atendimento',notice:'Antecedência para alterações (min)',logo:'Logo · URL HTTPS'}).map(([k,v])=>field(k,v,['open','close'].includes(k)?'time':['points','notice'].includes(k)?'number':'text',cfg[k],k==='logo')).join(''),'Salvar',b=>save('config',b))}
+const week=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado']
+const selected=String(cfg.days||'').split('')
+const daysField='<div style="margin:0 0 16px"><div style="margin-bottom:9px">Dias de funcionamento</div><div style="display:flex;flex-wrap:wrap;gap:6px">'+week.map((name,i)=>'<label style="display:inline-flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid #555;border-radius:10px;cursor:pointer"><input style="width:auto;margin:0" type="checkbox" name="day_'+i+'" value="'+i+'" '+(selected.includes(String(i))?'checked':'')+'>'+name+'</label>').join('')+'</div><small style="display:block;margin-top:7px;opacity:.75">Selecione um ou mais dias da semana.</small></div>'
+const fields=daysField+Object.entries({open:'Abertura',close:'Fechamento',phone:'WhatsApp com DDI, somente números',address:'Endereço',points:'Pontos por atendimento',notice:'Antecedência para alterações (min)',logo:'Logo · URL HTTPS'}).map(([k,v])=>field(k,v,['open','close'].includes(k)?'time':['points','notice'].includes(k)?'number':'text',cfg[k],k==='logo')).join('')
+form('Funcionamento',fields,'Salvar',b=>{
+b.days=week.map((_,i)=>b['day_'+i]?String(i):'').join('')
+week.forEach((_,i)=>delete b['day_'+i])
+if(!b.days)return alert('Selecione pelo menos um dia de funcionamento.')
+save('config',b)
+})
+}
 function block(w=workerId,start='',minutes=''){if(admin&&!barbers.length)return alert('Cadastre um barbeiro ativo antes de bloquear horários.');form('Bloquear horário',(admin?field('barber','Profissional',options(barbers),w):'')+field('date','Data','date',day)+field('time','Início','time',start)+field('minutes','Minutos','number',minutes),'Bloquear',b=>save('block',b))}
 function act(a,id){if(confirm(({pay:'Confirmar recebimento presencial de '+money(bookings.find(x=>x.id===id)?.price||0)+'?',cancel:'Cancelar esta reserva ou liberar o bloqueio?',delete:'Excluir os dados deste cliente?',done:'Concluir este atendimento?',removePhoto:'Excluir esta foto da galeria?'})[a]||'Confirmar operação?'))save(a,{id})}
 const action=(t,a,id)=>btn(t,"act('"+a+"',"+id+")")
