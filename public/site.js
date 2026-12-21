@@ -316,7 +316,7 @@ function daily(){
 }
 
 let panelPage=0,financeMonth=localClock().slice(0,7)
-const sections=['Agenda','Agendamentos','Clientes','Barbeiros','Serviços','Financeiro','Fidelidade','Galeria','Configurações','Produtos e vendas']
+const sections=['Agenda','Agendamentos','Clientes','Barbeiros','Serviços','Financeiro','Fidelidade','Galeria','Configurações','Produtos e vendas','Reservas de produtos']
 const total=(xs,key)=>xs.reduce((n,x)=>n+Number(x[key]||0),0)
 const metric=(label,value)=>'<div><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>'
 const brDate=t=>t.slice(0,10).split('-').reverse().join('/')
@@ -426,6 +426,11 @@ function ownerPanel(page=panelPage){
    +'<h3>Histórico de vendas</h3>'+salesCards
    +'<h3>Reservas de produtos</h3>'+cards(productReservations,x=>'<small>'+esc(x.status==='solicitada'?'Aguardando confirmação':x.status)+'</small><h3>'+esc(x.product_name)+'</h3><p>Cliente: '+esc(x.customer)+' · Quantidade: '+x.quantity+'</p><p>Valor: '+money(x.unit_price*x.quantity)+'</p><small>'+new Date(x.created_at).toLocaleString('pt-BR')+'</small>')
   }
+ if(page===10){
+  const pending=productReservations.filter(x=>x.status==='solicitada')
+  content+='<div class="row"><p>'+pending.length+' reserva(s) aguardando confirmação.</p><button class="line" onclick="refreshProductReservations()">Atualizar reservas</button></div>'
+   +cards(productReservations,x=>'<small>'+esc(x.status==='solicitada'?'Aguardando confirmação':x.status)+'</small><h3>'+esc(x.product_name)+'</h3><p><strong>Cliente: '+esc(x.customer||'Nome não identificado')+'</strong></p><p>Quantidade: '+Number(x.quantity)+' · Valor: '+money(x.unit_price* x.quantity)+'</p><small>'+new Date(x.created_at).toLocaleString('pt-BR')+'</small>')
+ }
  if(page===5)content+=finance()
  if(page===7)content=galleryView(true)
  if(page===8)content+='<article><small>Funcionamento</small><h3>'+esc(cfg.open?cfg.open+' – '+cfg.close:'Defina os horários')+'</h3><p>'+esc(cfg.address)+' '+esc(cfg.phone)+'</p>'+btn('Editar funcionamento e contato','config()')+'</article><h3>Conteúdo do site</h3>'+btn('Adicionar avaliação',"edit('item',0,'cliente',{kind:'Avaliação'})")+cards(items.filter(x=>['Galeria','Avaliação'].includes(x.kind)),x=>esc(x.name)+btn('Editar',"edit('item',"+x.id+")"))
