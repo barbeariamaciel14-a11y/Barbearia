@@ -59,12 +59,14 @@ if(!['read','slots'].includes(a))await q('select pg_advisory_xact_lock(71902)')
 let me=await one('select id,name,role from people join sessions on uid=id where token=$1 and until_at>now() and active',session)
 if(me&&(me.role==='dono')!==portal)me=null
 uid=me?.id||0
-let owner=me?.role==='dono',staff=me?.role==='barbeiro',cfg=(await one('select info from config')).info
+let owner=me?.role==='dono',staff=me?.role==='barbeiro'
+if(owner)await q('alter table people add column if not exists phone text, add column if not exists whatsapp text, add column if not exists specialties text, add column if not exists photo_url text')
+let cfg=(await one('select info from config')).info
 const cookie=t=>res.setHeader('Set-Cookie',cookieName+'='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(t?604800:0)+(process.env.VERCEL?'; Secure':''))
 const list=async()=>one(`select
 (select json_agg(i) from items i where active or $1) items,
 (select json_agg(p) from (select id,name from people where role='barbeiro' and active)p) barbers,
-(select json_agg(p) from (select id,name,role,rate,active from people where $1 and role!='dono' order by name)p) users,
+(select json_agg(p) from (select id,name,role,rate,active,phone,whatsapp,specialties,photo_url from people where $1 and role!='dono' order by name)p) users,
 (select json_agg(x) from (select a.id,a.label,a.status,a.t,a.finish,a.service,a.client,a.barber,a.price,coalesce(p.name,a.guest_name) customer,case when $1 then a.guest_phone end phone,w.name worker,f.amount,case when $1 or a.barber=$2 then f.commission end commission,f.created paid from agenda a left join people p on client=p.id join people w on barber=w.id left join payments f on booking=a.id where allowed($2,client,barber) order by t)x) bookings,
 (select json_agg(l) from ledger l where uid=$2 or $1) ledger`,owner,uid)
 if(a==='read'){
@@ -159,15 +161,22 @@ await q('insert into payments(booking,amount,commission) values($1,$2,$3)',id,ol
 check(/^([01]\d|2[0-3]):[0-5]\d$/.test(b.open)&&b.close>b.open&&/^([01]\d|2[0-3]):[0-5]\d$/.test(b.close)&&/^[0-6]+$/.test(b.days)&&/^\d{10,15}$/.test(b.phone),'Confira dias, horários e WhatsApp')
 await q('update config set info=$1',{open:b.open,close:b.close,days:b.days,phone:b.phone,address:str(b.address),points:num(b.points),notice:num(b.notice),logo:b.logo||''})
 }else if(a==='person'){
-check(['cliente','barbeiro'].includes(b.role))
+let role=str(b.role,20),phone=String(b.phone||'').trim(),whatsapp=String(b.whatsapp||'').trim(),specialties=String(b.specialties||'').trim().slice(0,500),photo=String(b.photo_url||'').trim()
+check(['cliente','barbeiro'].includes(role))
+check(!phone||/^[+()0-9 .-]{8,25}$/.test(phone),'Telefone inválido')
+check(!whatsapp||/^[+()0-9 .-]{8,25}$/.test(whatsapp),'WhatsApp inválido')
+check(!photo||/^https:\/\//.test(photo),'A foto deve usar uma URL HTTPS')
 let args=[fullName(),id?null:cpfKey(),num(b.rate,100)]
 if(id){
-check(await one("update people set name=$1,cpf_hash=coalesce($2,cpf_hash),rate=$3,active=$4 where id=$5 and role=$6 returning id",...args,b.active==='sim',id,b.role))
+check(await one("update people set name=$1,cpf_hash=coalesce($2,cpf_hash),rate=$3,active=$4,phone=$5,whatsapp=$6,specialties=$7,photo_url=$8 where id=$9 and role=$10 returning id",...args,b.active==='sim',phone||null,whatsapp||null,specialties||null,photo||null,id,role))
 await q('delete from sessions where uid=$1',id)
 }else{
 check(typeof b.pass==='string'&&b.pass.length>0,'Informe uma senha');reply.code=token()
-await q('insert into people(name,cpf_hash,rate,role,pw,recovery) values($1,$2,$3,$4,$5,$6)',...args,b.role,await password(b.pass),hash(reply.code))
+await q('insert into people(name,cpf_hash,rate,role,pw,recovery,phone,whatsapp,specialties,photo_url) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',...args,role,await password(b.pass),hash(reply.code),phone||null,whatsapp||null,specialties||null,photo||null)
 }
+}else if(a==='deleteBarber'){
+check(owner,'Somente o proprietário pode excluir barbeiros')
+check(await one("update people set active=false where id=$1 and role='barbeiro' returning id",id),'Barbeiro não encontrado')
 }else if(a==='delete'){
 check(!await one("select id from agenda where client=$1 and status='reservado'",id),'Cancele as reservas antes')
 await q("update people set active=false,name='Excluído',email=null,cpf_hash=null,pw=null,recovery=null where id=$1 and role='cliente'",id)
