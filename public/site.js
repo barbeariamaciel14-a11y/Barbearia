@@ -83,17 +83,10 @@ async function reserveProduct(id,quantity=null){
  if(!Number.isInteger(qty)||qty<1)return alert('Escolha uma quantidade válida.')
  if(qty>stock)return alert('Temos apenas '+stock+' unidade(s) em estoque.')
  if(!me||!client){pendingProduct={id,qty};return auth('login')}
- const raw=String(cfg?.phone||'').replace(/\\D/g,'')
- if(!raw)return alert('O WhatsApp da barbearia ainda não foi cadastrado em Funcionamento.')
- const phone=raw.startsWith('55')?raw:'55'+raw
- const message='Olá! Gostaria de confirmar minha reserva de produto.\n\nProduto: '+p.name+'\nPreço: '+money(p.price)+'\nQuantidade: '+qty+'\nNome: '+me.name+'\nPor favor, confirme a disponibilidade para retirada.'
- const popup=window.open('about:blank','_blank')
  try{
   await api('reserveProduct',{product:id,quantity:qty})
-  if(popup)popup.location.href='https://wa.me/'+phone+'?text='+encodeURIComponent(message)
-  else location.href='https://wa.me/'+phone+'?text='+encodeURIComponent(message)
-  alert('Solicitação registrada! Ela já aparece no painel da barbearia.')
- }catch(e){if(popup)popup.close()}
+  alert('Reserva registrada com sucesso! A barbearia poderá consultar seu pedido no painel.')
+ }catch(e){}
 }
 function book(s=0,w=0,id=0,preferred=''){
 if(!cfg.open||!barbers.length||!items.some(x=>x.active&&x.kind==='Serviço')){form('Agenda em preparação','<p>As reservas online ainda não abriram. Consulte os serviços e valores disponíveis.</p>','Ver serviços',()=>{modal.close();location.href='/#servicos'},cfg.phone?'<a class=btn href="https://wa.me/'+cfg.phone+'">Falar no WhatsApp</a>':'');return}if(!me){pending=[s,w,id];return auth()}
