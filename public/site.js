@@ -141,7 +141,26 @@ if(type==='item'){
 }
 function productForm(id=0){
  const p=products.find(x=>x.id===id)||{}
- form(id?'Editar produto':'Cadastrar produto',field('name','Nome do produto','text',p.name||'')+'<label>Preço (R$)<input name="price" type="text" inputmode="decimal" placeholder="Ex.: 25,00" value="'+(p.price==null?'':(p.price/100).toFixed(2).replace('.',','))+'" required></label>'+field('stock','Quantidade em estoque','number',p.stock||0)+(id?field('active','Ativo',['sim','não'],p.active===false?'não':'sim'):''),'Salvar produto',b=>{b.price=readAmount(b.price);if(b.price===null)return alert('Informe um preço válido, como 25,00.');save('product',{...b,id})})
+ let image='',seq=0
+ form(id?'Editar produto':'Cadastrar produto',field('name','Nome do produto','text',p.name||'')+'<label>Preço (R$)<input name="price" type="text" inputmode="decimal" placeholder="Ex.: 25,00" value="'+(p.price==null?'':(p.price/100).toFixed(2).replace('.',','))+'" required></label>'+field('stock','Quantidade em estoque','number',p.stock||0)+(id?field('active','Ativo',['sim','não'],p.active===false?'não':'sim'):'')+'<div class="product-photo"><p>Foto do produto (opcional)</p><button type="button" class="line" onclick="this.nextElementSibling.click()">📷 Escolher foto do aparelho</button><input type="file" hidden accept="image/*"><p role="status">Você pode tirar uma foto ou escolher uma imagem.</p><img class="fullshot" alt="Prévia da foto do produto" '+(p.image_url?'src="'+esc(p.image_url)+'"':'hidden')+'></div>','Salvar produto',b=>{b.price=readAmount(b.price);if(b.price===null)return alert('Informe um preço válido, como 25,00.');if(image)b.image=image;save('product',{...b,id})})
+ const input=box.querySelector('input[type=file]'),preview=box.querySelector('img'),status=box.querySelector('[role=status]'),submit=box.querySelector('form button[type=submit]')
+ input.onchange=async()=>{
+  const file=input.files[0];if(!file)return
+  const current=++seq;status.textContent='Preparando a foto…'
+  let source
+  try{
+   source=await createImageBitmap(file)
+   if(current!==seq)return
+   const canvas=document.createElement('canvas'),ratio=Math.min(1,1280/Math.max(source.width,source.height))
+   canvas.width=Math.max(1,Math.round(source.width*ratio));canvas.height=Math.max(1,Math.round(source.height*ratio))
+   canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height)
+   let url=canvas.toDataURL('image/jpeg',.88)
+   if(url.length>1900000)url=canvas.toDataURL('image/jpeg',.68)
+   if(url.length>1900000)throw Error()
+   preview.src=url;preview.hidden=false;image=url.split(',')[1];status.textContent='Foto pronta. Salve o produto para guardar a imagem.'
+  }catch{if(current===seq)status.textContent='Não foi possível preparar a imagem. Tente uma foto JPG ou PNG menor.'}
+  finally{source?.close();input.value=''}
+ }
 }
 function saleForm(id=0){
  const available=products.filter(x=>Number(x.stock)>0)
@@ -367,7 +386,7 @@ function ownerPanel(page=panelPage){
  content+=cards(items.filter(x=>service?x.kind==='Serviço':['Cupom','Promoção','VIP','Recompensa'].includes(x.kind)),x=>'<small>'+esc(x.kind)+(x.active?'':' · Inativo')+'</small><h3>'+esc(x.name)+'</h3><p>'+(service?x.minutes+' min · ':'')+(x.kind==='Recompensa'?x.amount+' pontos':money(x.amount))+'</p>'+btn('Editar',"edit('item',"+x.id+")"))
  if(!service)content+=btn('Configurar pontos','config()')+'<h3>Extrato de pontos</h3>'+cards([...ledger].reverse(),x=>brDate(x.created)+' · '+esc(users.find(u=>u.id===x.uid)?.name)+'<p>'+esc(x.label)+' · '+x.points+' pts</p>')
  }
- if(page===9)content+=`<div class="row"><button class="line" onclick="productForm()">＋ Cadastrar produto</button><button onclick="saleForm()">＋ Registrar venda</button></div><h3>Estoque</h3>`+cards(products,x=>'<h3>'+esc(x.name)+'</h3><p>'+money(x.price)+' · Estoque: '+x.stock+'</p>'+btn('Editar', 'productForm('+x.id+')')+(x.stock>0?btn('Vender','saleForm('+x.id+')'):''))+ '<h3>Vendas recentes</h3>'+cards(sales,x=>'<b>'+esc(x.product_name)+'</b><p>'+x.quantity+' × '+money(x.unit_price)+' = <strong>'+money(x.total)+'</strong></p><small>'+new Date(x.created_at).toLocaleString('pt-BR')+'</small>')+'<article><b>Total vendido: '+money(sales.reduce((n,x)=>n+Number(x.total||0),0))+'</b></article>'
+ if(page===9)content+=`<div class="row"><button class="line" onclick="productForm()">＋ Cadastrar produto</button><button onclick="saleForm()">＋ Registrar venda</button></div><h3>Estoque</h3>`+cards(products,x=>(x.image_url?'<img loading="lazy" alt="Foto de '+esc(x.name)+'" src="'+esc(x.image_url)+'" style="width:100%;max-height:180px;object-fit:contain;border-radius:10px;margin-bottom:10px">':'<div style="height:100px;display:grid;place-items:center;background:#201c16;border-radius:10px;margin-bottom:10px">Sem foto</div>')+'<h3>'+esc(x.name)+'</h3><p>'+money(x.price)+' · Estoque: '+x.stock+'</p>'+btn('Editar', 'productForm('+x.id+')')+(x.stock>0?btn('Vender','saleForm('+x.id+')'):''))+ '<h3>Vendas recentes</h3>'+cards(sales,x=>'<b>'+esc(x.product_name)+'</b><p>'+x.quantity+' × '+money(x.unit_price)+' = <strong>'+money(x.total)+'</strong></p><small>'+new Date(x.created_at).toLocaleString('pt-BR')+'</small>')+'<article><b>Total vendido: '+money(sales.reduce((n,x)=>n+Number(x.total||0),0))+'</b></article>'
  if(page===5)content+=finance()
  if(page===7)content=galleryView(true)
  if(page===8)content+='<article><small>Funcionamento</small><h3>'+esc(cfg.open?cfg.open+' – '+cfg.close:'Defina os horários')+'</h3><p>'+esc(cfg.address)+' '+esc(cfg.phone)+'</p>'+btn('Editar funcionamento e contato','config()')+'</article><h3>Conteúdo do site</h3>'+btn('Adicionar avaliação',"edit('item',0,'cliente',{kind:'Avaliação'})")+cards(items.filter(x=>['Galeria','Avaliação'].includes(x.kind)),x=>esc(x.name)+btn('Editar',"edit('item',"+x.id+")"))
