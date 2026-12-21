@@ -66,6 +66,7 @@ uid=me?.id||0
 let owner=me?.role==='dono',staff=me?.role==='barbeiro'
 await q("create table if not exists products(id serial primary key,name text not null,price int not null check(price>=0),stock int not null default 0 check(stock>=0),active boolean default true,image text,created_at timestamptz default now())")
 await q("create table if not exists product_sales(id serial primary key,product int not null references products(id),product_name text not null,quantity int not null check(quantity>0),unit_price int not null,total int not null,created_at timestamptz default now())")
+await q("create table if not exists product_entries(id serial primary key,product int not null references products(id),product_name text not null,quantity int not null check(quantity>0),note text,created_at timestamptz default now())")
 if(owner)await q('alter table people add column if not exists phone text, add column if not exists whatsapp text, add column if not exists specialties text, add column if not exists photo_url text')
 let cfg=(await one('select info from config')).info
 const cookie=t=>res.setHeader('Set-Cookie',cookieName+'='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(t?604800:0)+(process.env.VERCEL?'; Secure':''))
@@ -133,6 +134,14 @@ if(id){
 }else{
  reply.product=await one('insert into products(name,price,stock,image) values($1,$2,$3,$4) returning id',name,price,stock,jpeg)
 }
+}else if(a==='stockEntry'){
+check(owner,'Somente o proprietário pode registrar entradas de estoque')
+const productId=num(b.product),quantity=num(b.quantity,1000000)
+check(quantity>0,'Informe uma quantidade válida')
+const product=await one('select id,name from products where id=$1 for update',productId)
+check(product,'Produto não encontrado')
+await q('update products set stock=stock+$1 where id=$2',quantity,product.id)
+reply.entry=await one('insert into product_entries(product,product_name,quantity,note) values($1,$2,$3,$4) returning id',product.id,product.name,quantity,typeof b.note==='string'?b.note.slice(0,240):null)
 }else if(a==='sellProduct'){
 check(owner,'Somente o proprietário pode registrar vendas')
 const productId=num(b.product),quantity=num(b.quantity,1000000)
