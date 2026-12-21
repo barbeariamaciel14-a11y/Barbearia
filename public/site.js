@@ -86,7 +86,7 @@ async function reserveProduct(id,quantity=null){
  try{
   const result=await api('reserveProduct',{product:id,quantity:qty})
   alert('Reserva #'+result.reservation.id+' registrada com sucesso! A barbearia poderá consultar seu pedido no painel.')
- }catch(e){}
+ }catch(e){alert('Não foi possível registrar a reserva: '+e.message)}
 }
 function book(s=0,w=0,id=0,preferred=''){
 if(!cfg.open||!barbers.length||!items.some(x=>x.active&&x.kind==='Serviço')){form('Agenda em preparação','<p>As reservas online ainda não abriram. Consulte os serviços e valores disponíveis.</p>','Ver serviços',()=>{modal.close();location.href='/#servicos'},cfg.phone?'<a class=btn href="https://wa.me/'+cfg.phone+'">Falar no WhatsApp</a>':'');return}if(!me){pending=[s,w,id];return auth()}
