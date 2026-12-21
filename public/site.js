@@ -387,6 +387,15 @@ function finance(){
  <h3>Atendimentos a receber</h3>${cards(pending,x=>esc(x.customer)+' · '+brDate(x.t)+'<p>'+esc(x.label)+' · '+money(x.price)+'</p>'+action('Registrar pagamento','pay',x.id))}
  <h3>Pagamentos registrados</h3>${cards(paid.sort((a,b)=>b.paid.localeCompare(a.paid)),x=>brDate(x.paid)+' · '+esc(x.customer)+'<p>'+esc(x.label)+' · '+esc(x.worker)+'</p><b>'+money(x.amount)+'</b>')}`
 }
+async function updateProductReservation(id,status){
+ let note=''
+ if(status==='recusada'){
+  note=prompt('Motivo da recusa (opcional):')||''
+  if(!confirm('Confirma recusar a reserva #'+id+'?'))return
+ }else if(!confirm('Confirmar a reserva #'+id+'? O estoque será atualizado.'))return
+ try{await api('updateProductReservation',{id,status,note});await refreshProductReservations();alert(status==='confirmada'?'Reserva confirmada! Estoque atualizado.':'Reserva recusada.')}
+ catch(e){}
+}
 async function refreshProductReservations(){try{const d=await api('listProductReservations');productReservations=d.productReservations||[];ownerPanel(panelPage===9?9:10)}catch(e){}}
 function ownerPanel(page=panelPage){
  if(!admin||me?.role!=='dono')return
@@ -429,7 +438,7 @@ function ownerPanel(page=panelPage){
  if(page===10){
   const pending=productReservations.filter(x=>x.status==='solicitada')
   content+='<div class="row"><p>'+pending.length+' reserva(s) aguardando confirmação.</p><button class="line" onclick="refreshProductReservations()">Atualizar reservas</button></div>'
-   +cards(productReservations,x=>'<small>'+esc(x.status==='solicitada'?'Aguardando confirmação':x.status)+'</small><h3>'+esc(x.product_name)+'</h3><p><strong>Cliente: '+esc(x.customer||'Nome não identificado')+'</strong></p><p>Quantidade: '+Number(x.quantity)+' · Valor: '+money(x.unit_price* x.quantity)+'</p><small>'+new Date(x.created_at).toLocaleString('pt-BR')+'</small>')
+   +cards(productReservations,x=>'<small>'+esc(x.status==='solicitada'?'Aguardando confirmação':x.status==='confirmada'?'Confirmada':'Recusada')+' · Pedido #'+x.id+'</small><h3>'+esc(x.product_name)+'</h3><p><strong>Cliente: '+esc(x.customer||'Nome não identificado')+'</strong></p><p>Quantidade: '+Number(x.quantity)+' · Valor: '+money(x.unit_price*x.quantity)+'</p>'+(x.phone?'<p>Contato: '+esc(x.phone)+'</p>':'')+(x.decision_note?'<p>Observação: '+esc(x.decision_note)+'</p>':'')+'<small>'+new Date(x.created_at).toLocaleString('pt-BR')+'</small>'+(x.status==='solicitada'?'<div class="row">'+btn('Confirmar reserva',"updateProductReservation("+x.id+",\'confirmada\')")+btn('Recusar reserva',"updateProductReservation("+x.id+",\'recusada\')")+'</div>':'') )
  }
  if(page===5)content+=finance()
  if(page===7)content=galleryView(true)
