@@ -4,8 +4,19 @@ const token=()=>crypto.randomBytes(24).toString('hex'),hash=s=>crypto.createHash
 async function password(p,s=token()){return s+':'+(await derive(p,s,64)).toString('hex')}
 module.exports=async(req,res)=>{
 res.setHeader('Cache-Control','no-store')
-const photoId=new URL(req.url||'/api','http://localhost').searchParams.get('photo')
-if(req.method==='GET'&&/^[0-9]{1,9}$/.test(photoId)){
+const photoId=new URL(req.url||'/api','http://localhost').searchParams.get('photo'),productPhotoId=new URL(req.url||'/api','http://localhost').searchParams.get('product_photo')
+if(req.method==='GET'&&/^[0-9]{1,9}$/.test(productPhotoId)){
+ let connection
+ try{
+ connection=await pool.connect()
+ const row=(await connection.query('select image from products where id=$1',[productPhotoId])).rows[0]
+ if(!row?.image)throw Error()
+ res.setHeader('Content-Type','image/jpeg')
+ res.setHeader('X-Content-Type-Options','nosniff')
+ return res.end(Buffer.from(row.image,'base64'))
+ }catch{res.statusCode=404;return res.end()}finally{connection?.release()}
+ }
+ if(req.method==='GET'&&/^[0-9]{1,9}$/.test(photoId)){
 let connection
 try{
 connection=await pool.connect()
@@ -25,7 +36,7 @@ const str=(x,n=150)=>{check(typeof x=='string'&&x.trim()&&x.length<=n,'Confira o
 const num=(x,max=10000000)=>{let v=Number(x);check(Number.isInteger(v)&&v>=0&&v<=max,'Número inválido');return v}
 const q=async(sql,...args)=>(await c.query(sql,args)).rows,one=async(...args)=>(await q(...args))[0]
 try{
-check(JSON.stringify(b).length<(a==="photo"?1950000:10000))
+check(JSON.stringify(b).length<(['photo','product'].includes(a)?1950000:10000))
 c=await pool.connect()
 function fullName(){
 const name=str(b.name).replace(/\s+/g,' ')
@@ -53,6 +64,8 @@ let me=await one('select id,name,role from people join sessions on uid=id where 
 if(me&&(me.role==='dono')!==portal)me=null
 uid=me?.id||0
 let owner=me?.role==='dono',staff=me?.role==='barbeiro'
+await q("create table if not exists products(id serial primary key,name text not null,price int not null check(price>=0),stock int not null default 0 check(stock>=0),active boolean default true,image text,created_at timestamptz default now())")
+await q("create table if not exists product_sales(id serial primary key,product int not null references products(id),product_name text not null,quantity int not null check(quantity>0),unit_price int not null,total int not null,created_at timestamptz default now())")
 if(owner)await q('alter table people add column if not exists phone text, add column if not exists whatsapp text, add column if not exists specialties text, add column if not exists photo_url text')
 let cfg=(await one('select info from config')).info
 const cookie=t=>res.setHeader('Set-Cookie',cookieName+'='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(t?604800:0)+(process.env.VERCEL?'; Secure':''))
@@ -61,7 +74,9 @@ const list=async()=>one(`select
 (select json_agg(p) from (select id,name from people where role='barbeiro' and active)p) barbers,
 (select json_agg(p) from (select id,name,role,rate,active,phone,whatsapp,specialties,photo_url from people where $1 and role!='dono' order by name)p) users,
 (select json_agg(x) from (select a.id,a.label,a.status,a.t,a.finish,a.service,a.client,a.barber,a.price,coalesce(p.name,a.guest_name) customer,case when $1 then a.guest_phone end phone,w.name worker,f.amount,case when $1 or a.barber=$2 then f.commission end commission,f.created paid from agenda a left join people p on client=p.id join people w on barber=w.id left join payments f on booking=a.id where allowed($2,client,barber) order by t)x) bookings,
-(select json_agg(l) from ledger l where uid=$2 or $1) ledger`,owner,uid)
+(select json_agg(l) from ledger l where uid=$2 or $1) ledger,
+ (select coalesce(json_agg(p),'[]'::json) from (select id,name,price,stock,active,case when image is not null then '/api?product_photo='||id else null end image_url from products where $1 order by name)p) products,
+ (select coalesce(json_agg(s),'[]'::json) from (select id,product,product_name,quantity,unit_price,total,created_at from product_sales where $1 order by created_at desc limit 50)s) sales`,owner,uid)
 if(a==='read'){
 let photos=[]
 if((await one("select to_regclass('photos') as t")).t)photos=await q('select f.id,f.title as name,p.name as worker,($1 or author=$2) as editable from photos f join people p on p.id=f.author order by f.id desc',owner,uid)
@@ -102,6 +117,32 @@ reply.photo=await one('insert into photos(author,title,jpeg) values($1,$2,$3) re
 }else if(a==='removePhoto'){
 check(owner||staff)
 check(await one('delete from photos where id=$1 and (author=$2 or $3) returning id',id,uid,owner))
+}else if(a==='product'){
+check(owner,'Somente o proprietário pode cadastrar produtos')
+const name=str(b.name,120),price=num(b.price),stock=num(b.stock,1000000)
+let jpeg=null
+if(b.image){
+ try{
+ const codec=require('jpeg-js')
+ const decoded=codec.decode(Buffer.from(b.image,'base64'),{maxResolutionInMP:2,maxMemoryUsageInMB:96})
+ jpeg=codec.encode({width:decoded.width,height:decoded.height,data:decoded.data},87).data.toString('base64')
+ }catch{check(false,'Foto inválida. Escolha outra imagem.')}
+}
+if(id){
+ check(await one('update products set name=$1,price=$2,stock=$3,active=$4,image=coalesce($5,image) where id=$6 returning id',name,price,stock,b.active!=='não',jpeg,id),'Produto não encontrado')
+}else{
+ reply.product=await one('insert into products(name,price,stock,image) values($1,$2,$3,$4) returning id',name,price,stock,jpeg)
+}
+}else if(a==='sellProduct'){
+check(owner,'Somente o proprietário pode registrar vendas')
+const productId=num(b.product),quantity=num(b.quantity,1000000)
+check(quantity>0,'Informe uma quantidade válida')
+const product=await one('select id,name,price,stock,active from products where id=$1 for update',productId)
+check(product&&product.active,'Produto não encontrado ou inativo')
+check(product.stock>=quantity,'Estoque insuficiente')
+const total=product.price*quantity
+reply.sale=await one('insert into product_sales(product,product_name,quantity,unit_price,total) values($1,$2,$3,$4,$5) returning id',product.id,product.name,quantity,product.price,total)
+await q('update products set stock=stock-$1 where id=$2',quantity,product.id)
 }else if(['book','slots','block'].includes(a)){
 let block=a==='block',barber=staff?uid:num(b.barber)
 check(block?owner||staff:!staff)
