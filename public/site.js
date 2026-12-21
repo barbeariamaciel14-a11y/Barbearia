@@ -405,9 +405,23 @@ function ownerPanel(page=panelPage){
  if(!service)content+=btn('Configurar pontos','config()')+'<h3>Extrato de pontos</h3>'+cards([...ledger].reverse(),x=>brDate(x.created)+' · '+esc(users.find(u=>u.id===x.uid)?.name)+'<p>'+esc(x.label)+' · '+x.points+' pts</p>')
  }
  if(page===9){
- const low=products.filter(x=>Number(x.stock)<=5&&x.active!==false),stockValue=products.reduce((n,x)=>n+Number(x.price||0)*Number(x.stock||0),0),sold=sales.reduce((n,x)=>n+Number(x.total||0),0),units=products.reduce((n,x)=>n+Number(x.stock||0),0)
- content+='<div class="row"><button onclick="productForm()">＋ Cadastrar produto</button><button class="line" onclick="saleForm()">Registrar venda</button><button class="line" onclick="stockEntryForm()">＋ Entrada de mercadoria</button></div><div class="metrics">'+metric('Produtos cadastrados',products.length)+metric('Unidades em estoque',units)+metric('Valor em estoque',money(stockValue))+metric('Total vendido',money(sold))+'</div><article><h3>Estoque baixo</h3>'+(low.length?low.map(x=>'<p>'+esc(x.name)+' · '+Number(x.stock)+' unidade(s) '+btn('Repor estoque','stockEntryForm('+x.id+')')+'</p>').join(''):'<p>Todos os produtos ativos têm mais de 5 unidades.</p>')+'</article><h3>Produtos cadastrados</h3>'+cards(products,x=>(x.image_url?'<img loading="lazy" alt="Foto de '+esc(x.name)+'" src="'+esc(x.image_url)+'" style="width:100%;max-height:160px;object-fit:contain;border-radius:10px;margin-bottom:10px">':'<div style="height:90px;display:grid;place-items:center;background:#201c16;border-radius:10px;margin-bottom:10px">Sem foto</div>')+'<small>'+(x.active===false?'Inativo':'Ativo')+'</small><h3>'+esc(x.name)+'</h3><p><b>'+money(x.price)+'</b> · '+Number(x.stock)+' em estoque</p><div class="row">'+btn('Editar','productForm('+x.id+')')+btn('Entrada','stockEntryForm('+x.id+')')+(Number(x.stock)>0?btn('Vender','saleForm('+x.id+')'):'')+'</div>'))+'<h3>Histórico de vendas</h3>'+cards(sales,x=>'<b>'+esc(x.product_name)+'</b><p>'+x.quantity+' × '+money(x.unit_price)+' = <strong>'+money(x.total)+'</strong></p><small>'+new Date(x.created_at).toLocaleString('pt-BR')+'</small>') 
- }
+  const low=products.filter(x=>Number(x.stock)<=5&&x.active!==false)
+  const stockValue=products.reduce((n,x)=>n+Number(x.price||0)*Number(x.stock||0),0)
+  const sold=sales.reduce((n,x)=>n+Number(x.total||0),0)
+  const units=products.reduce((n,x)=>n+Number(x.stock||0),0)
+  const productCards=cards(products,x=>{
+   const photo=x.image_url
+    ? '<img loading="lazy" alt="Foto de '+esc(x.name)+'" src="'+esc(x.image_url)+'" style="width:100%;max-height:160px;object-fit:contain;border-radius:10px;margin-bottom:10px">'
+    : '<div style="height:90px;display:grid;place-items:center;background:#201c16;border-radius:10px;margin-bottom:10px">Sem foto</div>'
+   return photo+'<small>'+(x.active===false?'Inativo':'Ativo')+'</small><h3>'+esc(x.name)+'</h3><p><b>'+money(x.price)+'</b> · '+Number(x.stock)+' em estoque</p><div class="row">'+btn('Editar','productForm('+x.id+')')+btn('Entrada','stockEntryForm('+x.id+')')+(Number(x.stock)>0?btn('Vender','saleForm('+x.id+')'):'')+'</div>'
+  })
+  const salesCards=cards(sales,x=>'<b>'+esc(x.product_name)+'</b><p>'+x.quantity+' × '+money(x.unit_price)+' = <strong>'+money(x.total)+'</strong></p><small>'+new Date(x.created_at).toLocaleString('pt-BR')+'</small>')
+  content+='<div class="row"><button onclick="productForm()">＋ Cadastrar produto</button><button class="line" onclick="saleForm()">Registrar venda</button><button class="line" onclick="stockEntryForm()">＋ Entrada de mercadoria</button></div>'
+   +'<div class="metrics">'+metric('Produtos cadastrados',products.length)+metric('Unidades em estoque',units)+metric('Valor em estoque',money(stockValue))+metric('Total vendido',money(sold))+'</div>'
+   +'<article><h3>Estoque baixo</h3>'+(low.length?low.map(x=>'<p>'+esc(x.name)+' · '+Number(x.stock)+' unidade(s) '+btn('Repor estoque','stockEntryForm('+x.id+')')+'</p>').join(''):'<p>Todos os produtos ativos têm mais de 5 unidades.</p>')+'</article>'
+   +'<h3>Produtos cadastrados</h3>'+productCards
+   +'<h3>Histórico de vendas</h3>'+salesCards
+  }
  if(page===5)content+=finance()
  if(page===7)content=galleryView(true)
  if(page===8)content+='<article><small>Funcionamento</small><h3>'+esc(cfg.open?cfg.open+' – '+cfg.close:'Defina os horários')+'</h3><p>'+esc(cfg.address)+' '+esc(cfg.phone)+'</p>'+btn('Editar funcionamento e contato','config()')+'</article><h3>Conteúdo do site</h3>'+btn('Adicionar avaliação',"edit('item',0,'cliente',{kind:'Avaliação'})")+cards(items.filter(x=>['Galeria','Avaliação'].includes(x.kind)),x=>esc(x.name)+btn('Editar',"edit('item',"+x.id+")"))
