@@ -75,7 +75,7 @@ const list=async()=>one(`select
 (select json_agg(p) from (select id,name,role,rate,active,phone,whatsapp,specialties,photo_url from people where $1 and role!='dono' order by name)p) users,
 (select json_agg(x) from (select a.id,a.label,a.status,a.t,a.finish,a.service,a.client,a.barber,a.price,coalesce(p.name,a.guest_name) customer,case when $1 then a.guest_phone end phone,w.name worker,f.amount,case when $1 or a.barber=$2 then f.commission end commission,f.created paid from agenda a left join people p on client=p.id join people w on barber=w.id left join payments f on booking=a.id where allowed($2,client,barber) order by t)x) bookings,
 (select json_agg(l) from ledger l where uid=$2 or $1) ledger,
- (select coalesce(json_agg(p),'[]'::json) from (select id,name,price,stock,active,case when image is not null then '/api?product_photo='||id else null end image_url from products where $1 order by name)p) products,
+ (select coalesce(json_agg(p),'[]'::json) from (select id,name,price,stock,active,case when image is not null then '/api?product_photo='||id else null end image_url from products where active or $1 order by name)p) products,
  (select coalesce(json_agg(s),'[]'::json) from (select id,product,product_name,quantity,unit_price,total,created_at from product_sales where $1 order by created_at desc limit 50)s) sales`,owner,uid)
 if(a==='read'){
 let photos=[]
