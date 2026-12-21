@@ -32,23 +32,16 @@ const name=str(b.name).replace(/\s+/g,' ')
 check(name.split(' ').filter(part=>/\p{L}/u.test(part)).length>=2,'Informe nome e sobrenome')
 return name
 }
-function cpfKey(){
-const value=String(b.cpf||'').trim()
-check(/^([0-9]{11}|[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2})$/.test(value),'Informe os 11 dígitos do CPF')
-const digits=value.replace(/\D/g,'')
-check(new Set(digits).size>1,'CPF inválido')
-for(let n=9;n<=10;n++){
-let sum=0
-for(let i=0;i<n;i++)sum+=Number(digits[i])*(n+1-i)
-check((sum*10%11)%10===Number(digits[n]),'CPF inválido. Confira os números.')
-}
-check(process.env.CPF_KEY?.length>=32,'Chave de acesso pendente no servidor')
-return crypto.createHmac('sha256',process.env.CPF_KEY).update(digits).digest('hex')
+function userKey(){
+const value=String(b.username||'').trim().toLowerCase()
+check(/^[a-z0-9][a-z0-9._@+-]{2,39}$/.test(value),'Informe um usuário com 3 a 40 caracteres (letras, números, ponto, hífen ou @).')
+check(process.env.CPF_KEY?.length>=32,'Chave de segurança pendente no servidor')
+return crypto.createHmac('sha256',process.env.CPF_KEY).update('username:'+value).digest('hex')
 }
 let cpf
 if(['login','register','reset'].includes(a)){
-const username=portal&&String(b.cpf||'').trim().toLowerCase()==='master'
-cpf=username?crypto.createHmac('sha256',process.env.CPF_KEY).update('admin:master').digest('hex'):cpfKey()
+const username=portal&&String(b.username||'').trim().toLowerCase()==='master'
+cpf=username?crypto.createHmac('sha256',process.env.CPF_KEY).update('admin:master').digest('hex'):userKey()
 check(typeof b.pass=='string'&&b.pass.length>0,'Informe uma senha')
 let k=cpf+Math.floor(Date.now()/600000)
 check((await one('insert into attempts values($1,1) on conflict(k) do update set n=attempts.n+1 returning n',k)).n<=15,'Tente novamente em 10 minutos')
@@ -83,7 +76,7 @@ if(a!=='register')check(p&&(p.role==='dono')===portal,'Dados de acesso incorreto
 if(a==='login')check(p&&p.pw===await password(b.pass,p.pw.split(':')[0]),'Dados de acesso incorretos')
 else{
 reply.code=token()
-if(a==='register')p=await one("insert into people(name,cpf_hash,pw,recovery,role) values($1,$2,$3,$4,'cliente') returning id",portal&&String(b.cpf).trim().toLowerCase()==='master'?'master':fullName(),cpf,await password(b.pass),hash(reply.code))
+if(a==='register')p=await one("insert into people(name,cpf_hash,pw,recovery,role) values($1,$2,$3,$4,'cliente') returning id",portal&&String(b.username).trim().toLowerCase()==='master'?'master':fullName(),cpf,await password(b.pass),hash(reply.code))
 else{
 check(p&&p.recovery===hash(String(b.code)),'Código inválido')
 await q('update people set pw=$1,recovery=$2 where id=$3',await password(b.pass),hash(reply.code),p.id)
@@ -166,7 +159,7 @@ check(['cliente','barbeiro'].includes(role))
 check(!phone||/^[+()0-9 .-]{8,25}$/.test(phone),'Telefone inválido')
 check(!whatsapp||/^[+()0-9 .-]{8,25}$/.test(whatsapp),'WhatsApp inválido')
 check(!photo||/^https:\/\//.test(photo),'A foto deve usar uma URL HTTPS')
-let args=[fullName(),id?null:cpfKey(),num(b.rate,100)]
+let args=[fullName(),id?null:userKey(),num(b.rate,100)]
 if(id){
 check(await one("update people set name=$1,cpf_hash=coalesce($2,cpf_hash),rate=$3,active=$4,phone=$5,whatsapp=$6,specialties=$7,photo_url=$8 where id=$9 and role=$10 returning id",...args,b.active==='sim',phone||null,whatsapp||null,specialties||null,photo||null,id,role))
 await q('delete from sessions where uid=$1',id)
