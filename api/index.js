@@ -184,7 +184,7 @@ check(await one("update people set active=true where id=$1 and role='barbeiro' r
 check(owner,'Somente o proprietário pode excluir barbeiros')
 check(await one("select id from people where id=$1 and role='barbeiro'",id),'Barbeiro não encontrado')
 check(!await one("select id from agenda where barber=$1 limit 1",id),'Este barbeiro possui agendamentos ou histórico. Desative-o para preservar os registros.')
-check(!await one("select id from photos where author=$1 limit 1",id),'Este barbeiro possui fotos vinculadas. Remova as fotos antes de excluir.')
+if((await one("select to_regclass('photos') as t")).t)check(!await one("select id from photos where author=$1 limit 1",id),'Este barbeiro possui fotos vinculadas. Remova as fotos antes de excluir.')
 await q('delete from sessions where uid=$1',id)
 check(await one("delete from people where id=$1 and role='barbeiro' returning id",id),'Não foi possível excluir o barbeiro.')
 }else if(a==='delete'){
