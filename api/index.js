@@ -121,6 +121,9 @@ reply.photo=await one('insert into photos(author,title,jpeg) values($1,$2,$3) re
 }else if(a==='removePhoto'){
 check(owner||staff)
 check(await one('delete from photos where id=$1 and (author=$2 or $3) returning id',id,uid,owner))
+ }else if(a==='listProductReservations'){
+ check(owner,'Somente o proprietário pode consultar as reservas')
+ reply.productReservations=await q("select r.id,r.product,r.product_name,r.quantity,r.unit_price,r.status,r.created_at,coalesce(nullif(r.customer_name,''),p.name,'Cliente') as customer from product_reservations r left join people p on p.id=r.client order by r.created_at desc limit 200")
  }else if(a==='reserveProduct'){
  check(me&&me.role==='cliente'&&!portal,'Entre em uma conta de cliente para reservar produtos')
  const productId=num(b.product),quantity=num(b.quantity,1000000)
