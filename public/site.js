@@ -387,6 +387,7 @@ function finance(){
  <h3>Atendimentos a receber</h3>${cards(pending,x=>esc(x.customer)+' · '+brDate(x.t)+'<p>'+esc(x.label)+' · '+money(x.price)+'</p>'+action('Registrar pagamento','pay',x.id))}
  <h3>Pagamentos registrados</h3>${cards(paid.sort((a,b)=>b.paid.localeCompare(a.paid)),x=>brDate(x.paid)+' · '+esc(x.customer)+'<p>'+esc(x.label)+' · '+esc(x.worker)+'</p><b>'+money(x.amount)+'</b>')}`
 }
+async function refreshProductReservations(){try{const d=await api('read');productReservations=d.productReservations||[];ownerPanel(9)}catch(e){}}
 function ownerPanel(page=panelPage){
  if(!admin||me?.role!=='dono')return
  panelPage=page
@@ -417,8 +418,9 @@ function ownerPanel(page=panelPage){
    return photo+'<small>'+(x.active===false?'Inativo':'Ativo')+'</small><h3>'+esc(x.name)+'</h3><p><b>'+money(x.price)+'</b> · '+Number(x.stock)+' em estoque</p><div class="row">'+btn('Editar','productForm('+x.id+')')+btn('Entrada','stockEntryForm('+x.id+')')+(Number(x.stock)>0?btn('Vender','saleForm('+x.id+')'):'')+'</div>'
   })
   const salesCards=cards(sales,x=>'<b>'+esc(x.product_name)+'</b><p>'+x.quantity+' × '+money(x.unit_price)+' = <strong>'+money(x.total)+'</strong></p><small>'+new Date(x.created_at).toLocaleString('pt-BR')+'</small>')
-  content+='<div class="row"><button onclick="productForm()">＋ Cadastrar produto</button><button class="line" onclick="saleForm()">Registrar venda</button><button class="line" onclick="stockEntryForm()">＋ Entrada de mercadoria</button></div>'
-   +'<div class="metrics">'+metric('Produtos cadastrados',products.length)+metric('Unidades em estoque',units)+metric('Valor em estoque',money(stockValue))+metric('Total vendido',money(sold))+'</div>'
+  const pendingReservations=productReservations.filter(x=>x.status==='solicitada').length
+  content+='<div class="row"><button onclick="productForm()">＋ Cadastrar produto</button><button class="line" onclick="saleForm()">Registrar venda</button><button class="line" onclick="stockEntryForm()">＋ Entrada de mercadoria</button><button class="line" onclick="refreshProductReservations()">Atualizar reservas</button></div>'
+   +'<div class="metrics">'+metric('Produtos cadastrados',products.length)+metric('Unidades em estoque',units)+metric('Valor em estoque',money(stockValue))+metric('Total vendido',money(sold))+metric('Reservas aguardando',pendingReservations)+'</div>'
    +'<article><h3>Estoque baixo</h3>'+(low.length?low.map(x=>'<p>'+esc(x.name)+' · '+Number(x.stock)+' unidade(s) '+btn('Repor estoque','stockEntryForm('+x.id+')')+'</p>').join(''):'<p>Todos os produtos ativos têm mais de 5 unidades.</p>')+'</article>'
    +'<h3>Produtos cadastrados</h3>'+productCards
    +'<h3>Histórico de vendas</h3>'+salesCards
