@@ -68,6 +68,7 @@ await q("create table if not exists products(id serial primary key,name text not
 await q("create table if not exists product_sales(id serial primary key,product int not null references products(id),product_name text not null,quantity int not null check(quantity>0),unit_price int not null,total int not null,created_at timestamptz default now())")
 await q("create table if not exists product_entries(id serial primary key,product int not null references products(id),product_name text not null,quantity int not null check(quantity>0),note text,created_at timestamptz default now())")
 await q("create table if not exists product_reservations(id serial primary key,client int not null references people(id),product int not null references products(id),product_name text not null,quantity int not null check(quantity>0),unit_price int not null,status text not null default 'solicitada',created_at timestamptz default now())")
+await q("alter table product_reservations add column if not exists customer_name text")
 if(owner)await q('alter table people add column if not exists phone text, add column if not exists whatsapp text, add column if not exists specialties text, add column if not exists photo_url text')
 let cfg=(await one('select info from config')).info
 const cookie=t=>res.setHeader('Set-Cookie',cookieName+'='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(t?604800:0)+(process.env.VERCEL?'; Secure':''))
@@ -79,7 +80,7 @@ const list=async()=>one(`select
 (select json_agg(l) from ledger l where uid=$2 or $1) ledger,
  (select coalesce(json_agg(p),'[]'::json) from (select id,name,price,stock,active,case when image is not null then '/api?product_photo='||id else null end image_url from products where active or $1 order by name)p) products,
  (select coalesce(json_agg(s),'[]'::json) from (select id,product,product_name,quantity,unit_price,total,created_at from product_sales where $1 order by created_at desc limit 50)s) sales,
- (select coalesce(json_agg(r),'[]'::json) from (select r.id,r.product,r.product_name,r.quantity,r.unit_price,r.status,r.created_at,p.name customer from product_reservations r join people p on p.id=r.client where $1 order by r.created_at desc limit 100)r) productReservations`,owner,uid)
+ (select coalesce(json_agg(r),'[]'::json) from (select r.id,r.product,r.product_name,r.quantity,r.unit_price,r.status,r.created_at,coalesce(nullif(r.customer_name,''),p.name,'Cliente') customer from product_reservations r left join people p on p.id=r.client where $1 order by r.created_at desc limit 100)r) productReservations`,owner,uid)
 if(a==='read'){
 let photos=[]
 if((await one("select to_regclass('photos') as t")).t)photos=await q('select f.id,f.title as name,p.name as worker,($1 or author=$2) as editable from photos f join people p on p.id=f.author order by f.id desc',owner,uid)
@@ -127,7 +128,7 @@ check(await one('delete from photos where id=$1 and (author=$2 or $3) returning 
  const product=await one('select id,name,price,stock,active from products where id=$1 for update',productId)
  check(product&&product.active,'Produto indisponível')
  check(product.stock>=quantity,'Estoque insuficiente para esta quantidade')
- reply.reservation=await one("insert into product_reservations(client,product,product_name,quantity,unit_price) values($1,$2,$3,$4,$5) returning id,status,created_at",uid,product.id,product.name,quantity,product.price)
+ reply.reservation=await one("insert into product_reservations(client,product,product_name,quantity,unit_price,customer_name) values($1,$2,$3,$4,$5,$6) returning id,status,created_at,customer_name",uid,product.id,product.name,quantity,product.price,me.name)
 }else if(a==='product'){
 check(owner,'Somente o proprietário pode cadastrar produtos')
 const name=str(b.name,120),price=num(b.price),stock=num(b.stock,1000000)
