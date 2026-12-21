@@ -141,7 +141,7 @@ if(type==='item'){
 }
 function productForm(id=0){
  const p=products.find(x=>x.id===id)||{}
- form(id?'Editar produto':'Cadastrar produto',field('name','Nome do produto','text',p.name||'')+field('price','Preço (R$) em centavos','number',p.price||0)+field('stock','Quantidade em estoque','number',p.stock||0)+(id?field('active','Ativo',['sim','não'],p.active===false?'não':'sim'):''),'Salvar produto',b=>save('product',{...b,id}))
+ form(id?'Editar produto':'Cadastrar produto',field('name','Nome do produto','text',p.name||'')+'<label>Preço (R$)<input name="price" type="text" inputmode="decimal" placeholder="Ex.: 25,00" value="'+(p.price==null?'':(p.price/100).toFixed(2).replace('.',','))+'" required></label>'+field('stock','Quantidade em estoque','number',p.stock||0)+(id?field('active','Ativo',['sim','não'],p.active===false?'não':'sim'):''),'Salvar produto',b=>{b.price=readAmount(b.price);if(b.price===null)return alert('Informe um preço válido, como 25,00.');save('product',{...b,id})})
 }
 function saleForm(id=0){
  const available=products.filter(x=>Number(x.stock)>0)
