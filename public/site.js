@@ -1,7 +1,7 @@
 const adminRoute=location.pathname.replace(/\/$/,'')==='/admin'
 const main=document.querySelector('main'),modal=document.querySelector('dialog'),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;').replaceAll('>','&gt;'),money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),img=x=>/^https:\/\//.test(x)?'<img referrerpolicy="no-referrer" alt="Barbearia Maciel" src="'+esc(x)+'">':''
 const catalog=[{"name":"Corte tradicional","detail":"Corte na tesoura ou máquina com acabamento.","amount":3500,"kind":"Serviço"},{"name":"Corte + barba","detail":"Combo completo para renovar o visual.","amount":6000,"kind":"Serviço"},{"name":"Barba","detail":"Modelagem e acabamento.","amount":3000,"kind":"Serviço"},{"name":"Sobrancelha","detail":"Limpeza e alinhamento.","amount":1500,"kind":"Serviço"},{"name":"Pezinho","detail":"Contorno e acabamento.","amount":1200,"kind":"Serviço"},{"name":"Corte infantil","detail":"Corte para os pequenos.","amount":3000,"kind":"Serviço"}]
-let portfolio=[];let me,cfg,items,barbers,users,bookings,ledger,admin,client,pending
+let portfolio=[];let me,cfg,items,barbers,users,bookings,ledger,products=[],sales=[],admin,client,pending
 const btn=(title,fn)=>'<button type="button" class=line onclick="'+fn+'">'+esc(title)+'</button>',cards=(arr,f)=>'<div class=grid>'+ (arr.length?arr.map(x=>'<article>'+f(x)+'</article>').join(''):'<p>Nenhum registro disponível.</p>')+'</div>'
 async function api(action,data={}){
 document.body.classList.add('loading')
@@ -14,7 +14,7 @@ try{d=await api('read')}catch{
  if(adminRoute||panel){main.innerHTML=warning;return}
  d={cfg:{},offline:true}
 }
-me=d.me;cfg=d.cfg;[items,barbers,users,bookings,ledger]=['items','barbers','users','bookings','ledger'].map(k=>d[k]||[])
+me=d.me;cfg=d.cfg;[items,barbers,users,bookings,ledger]=['items','barbers','users','bookings','ledger'].map(k=>d[k]||[]);products=d.products||[];sales=d.sales||[]
 admin=me?.role==='dono';client=me?.role==='cliente'
 access.textContent=me?'Meu painel':'Minha conta'
 if(img(cfg.logo))brand.innerHTML=img(cfg.logo)
@@ -138,6 +138,15 @@ if(type==='item'){
  kind.onchange=refresh
  refresh()
 }
+}
+function productForm(id=0){
+ const p=products.find(x=>x.id===id)||{}
+ form(id?'Editar produto':'Cadastrar produto',field('name','Nome do produto','text',p.name||'')+field('price','Preço (R$) em centavos','number',p.price||0)+field('stock','Quantidade em estoque','number',p.stock||0)+(id?field('active','Ativo',['sim','não'],p.active===false?'não':'sim'):''),'Salvar produto',b=>save('product',{...b,id}))
+}
+function saleForm(id=0){
+ const available=products.filter(x=>Number(x.stock)>0)
+ if(!available.length)return alert('Cadastre produtos e informe o estoque antes de registrar uma venda.')
+ form('Registrar venda',field('product','Produto',available.map(x=>[x.id,x.name+' · '+money(x.price)+' · '+x.stock+' em estoque']),id||available[0].id)+field('quantity','Quantidade','number',1),'Confirmar venda',b=>{if(Number(b.quantity)<1)return alert('Informe uma quantidade válida.');save('sellProduct',b)})
 }
 function config(){
 const week=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado']
@@ -269,7 +278,7 @@ function daily(){
 }
 
 let panelPage=0,financeMonth=localClock().slice(0,7)
-const sections=['Agenda','Agendamentos','Clientes','Barbeiros','Serviços','Financeiro','Fidelidade','Galeria','Configurações']
+const sections=['Agenda','Agendamentos','Clientes','Barbeiros','Serviços','Financeiro','Fidelidade','Galeria','Configurações','Produtos e vendas']
 const total=(xs,key)=>xs.reduce((n,x)=>n+Number(x[key]||0),0)
 const metric=(label,value)=>'<div><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>'
 const brDate=t=>t.slice(0,10).split('-').reverse().join('/')
@@ -358,6 +367,7 @@ function ownerPanel(page=panelPage){
  content+=cards(items.filter(x=>service?x.kind==='Serviço':['Cupom','Promoção','VIP','Recompensa'].includes(x.kind)),x=>'<small>'+esc(x.kind)+(x.active?'':' · Inativo')+'</small><h3>'+esc(x.name)+'</h3><p>'+(service?x.minutes+' min · ':'')+(x.kind==='Recompensa'?x.amount+' pontos':money(x.amount))+'</p>'+btn('Editar',"edit('item',"+x.id+")"))
  if(!service)content+=btn('Configurar pontos','config()')+'<h3>Extrato de pontos</h3>'+cards([...ledger].reverse(),x=>brDate(x.created)+' · '+esc(users.find(u=>u.id===x.uid)?.name)+'<p>'+esc(x.label)+' · '+x.points+' pts</p>')
  }
+ if(page===9)content+=`<div class="row"><button class="line" onclick="productForm()">＋ Cadastrar produto</button><button onclick="saleForm()">＋ Registrar venda</button></div><h3>Estoque</h3>`+cards(products,x=>'<h3>'+esc(x.name)+'</h3><p>'+money(x.price)+' · Estoque: '+x.stock+'</p>'+btn('Editar', 'productForm('+x.id+')')+(x.stock>0?btn('Vender','saleForm('+x.id+')'):''))+ '<h3>Vendas recentes</h3>'+cards(sales,x=>'<b>'+esc(x.product_name)+'</b><p>'+x.quantity+' × '+money(x.unit_price)+' = <strong>'+money(x.total)+'</strong></p><small>'+new Date(x.created_at).toLocaleString('pt-BR')+'</small>')+'<article><b>Total vendido: '+money(sales.reduce((n,x)=>n+Number(x.total||0),0))+'</b></article>'
  if(page===5)content+=finance()
  if(page===7)content=galleryView(true)
  if(page===8)content+='<article><small>Funcionamento</small><h3>'+esc(cfg.open?cfg.open+' – '+cfg.close:'Defina os horários')+'</h3><p>'+esc(cfg.address)+' '+esc(cfg.phone)+'</p>'+btn('Editar funcionamento e contato','config()')+'</article><h3>Conteúdo do site</h3>'+btn('Adicionar avaliação',"edit('item',0,'cliente',{kind:'Avaliação'})")+cards(items.filter(x=>['Galeria','Avaliação'].includes(x.kind)),x=>esc(x.name)+btn('Editar',"edit('item',"+x.id+")"))
