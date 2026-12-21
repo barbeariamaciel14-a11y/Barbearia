@@ -67,16 +67,12 @@ function ownerLogin(mode){
  main.querySelector('form').onsubmit=e=>{e.preventDefault();save(mode,Object.fromEntries(new FormData(e.target)))}
 }
 function account(){if(me)dashboard();else auth()}
-function cpfField(){
-return '<label>CPF<input inputmode="numeric" name="cpf" autocomplete="username" required maxlength="14" placeholder="000.000.000-00" oninput="formatCpf(this)"></label>'
-}
-function formatCpf(input){
-const n=input.value.replace(/\D/g,'').slice(0,11)
-input.value=n.slice(0,3)+(n.length>3?'.'+n.slice(3,6):'')+(n.length>6?'.'+n.slice(6,9):'')+(n.length>9?'-'+n.slice(9):'')
+function usernameField(){
+return '<label>Usuário<input name="username" autocomplete="username" required minlength="3" maxlength="40" placeholder="Escolha um usuário"></label>'
 }
 function auth(a='login'){
 let title={login:'Entrar',register:'Criar conta',reset:'Redefinir senha'}
-form(title[a],(a==='register'?field('name','Nome completo'):'')+cpfField()+(a==='reset'?field('code','Código de recuperação'):'')+field('pass','Senha','password'),title[a],b=>save(a,b),Object.keys(title).filter(k=>k!==a).map(k=>btn(title[k],"auth('"+k+"')")).join(''))}
+form(title[a],(a==='register'?field('name','Nome completo'):'')+usernameField()+(a==='reset'?field('code','Código de recuperação'):'')+field('pass','Senha','password'),title[a],b=>save(a,b),Object.keys(title).filter(k=>k!==a).map(k=>btn(title[k],"auth('"+k+"')")).join(''))}
 const options=xs=>xs.map(x=>[x.id,x.name])
 function book(s=0,w=0,id=0,preferred=''){
 if(!cfg.open||!barbers.length||!items.some(x=>x.active&&x.kind==='Serviço')){form('Agenda em preparação','<p>As reservas online ainda não abriram. Consulte os serviços e valores disponíveis.</p>','Ver serviços',()=>{modal.close();location.href='/#servicos'},cfg.phone?'<a class=btn href="https://wa.me/'+cfg.phone+'">Falar no WhatsApp</a>':'');return}if(!me){pending=[s,w,id];return auth()}
@@ -117,7 +113,7 @@ function amountField(kind,amount){
 }
 function edit(type,id=0,role='cliente',preset){
 let x=(type==='item'?items:users).find(x=>x.id===id)||preset||{},f=(k,l,t='text',v=x[k],o=false)=>field(k,l,t,v,o)
-let fields=type==='item'?f('kind','Categoria',['Serviço','Recompensa','VIP','Cupom','Promoção','Galeria','Avaliação'])+f('name','Nome ou título')+f('detail','Descrição ou URL HTTPS da foto','text',x.detail,true)+'<div id=amountBox>'+amountField(x.kind,x.amount)+'</div>'+f('minutes','Duração em minutos','number',x.minutes||0):x.role==='barbeiro'||role==='barbeiro'?f('name','Nome completo')+(id?'':cpfField())+f('photo_url','Foto de perfil · URL HTTPS','url',x.photo_url||'',true)+f('phone','Telefone','tel',x.phone||'',true)+f('whatsapp','WhatsApp com DDI','tel',x.whatsapp||'',true)+f('rate','Comissão (%)','number',x.rate||0)+f('specialties','Especialidades · separe por vírgula','text',x.specialties||'',true)+(id?'':f('pass','Senha inicial','password')):f('name','Nome completo')+(id?'':cpfField())+f('rate','Comissão (%)','number',x.rate||0)+(id?'':f('pass','Senha inicial','password'))
+let fields=type==='item'?f('kind','Categoria',['Serviço','Recompensa','VIP','Cupom','Promoção','Galeria','Avaliação'])+f('name','Nome ou título')+f('detail','Descrição ou URL HTTPS da foto','text',x.detail,true)+'<div id=amountBox>'+amountField(x.kind,x.amount)+'</div>'+f('minutes','Duração em minutos','number',x.minutes||0):x.role==='barbeiro'||role==='barbeiro'?f('name','Nome completo')+(id?'':usernameField())+f('photo_url','Foto de perfil · URL HTTPS','url',x.photo_url||'',true)+f('phone','Telefone','tel',x.phone||'',true)+f('whatsapp','WhatsApp com DDI','tel',x.whatsapp||'',true)+f('rate','Comissão (%)','number',x.rate||0)+f('specialties','Especialidades · separe por vírgula','text',x.specialties||'',true)+(id?'':f('pass','Senha inicial','password')):f('name','Nome completo')+(id?'':cpfField())+f('rate','Comissão (%)','number',x.rate||0)+(id?'':f('pass','Senha inicial','password'))
 form(type==='item'?'Catálogo':x.role||role,fields+(id||type==='item'?f('active','Ativo',['sim','não'],x.active===false?'não':'sim'):''),'Salvar',b=>{
  if(type==='item'){
  const points=b.kind==='Recompensa'
