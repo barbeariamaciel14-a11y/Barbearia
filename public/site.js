@@ -117,13 +117,14 @@ function amountField(kind,amount){
 }
 function edit(type,id=0,role='cliente',preset){
 let x=(type==='item'?items:users).find(x=>x.id===id)||preset||{},f=(k,l,t='text',v=x[k],o=false)=>field(k,l,t,v,o)
-let fields=type==='item'?f('kind','Categoria',['Serviço','Recompensa','VIP','Cupom','Promoção','Galeria','Avaliação'])+f('name','Nome ou título')+f('detail','Descrição ou URL HTTPS da foto','text',x.detail,true)+'<div id=amountBox>'+amountField(x.kind,x.amount)+'</div>'+f('minutes','Duração em minutos','number',x.minutes||0):f('name','Nome completo')+(id?'':cpfField())+f('rate','Comissão (%)','number',x.rate||0)+(id?'':f('pass','Senha inicial','password'))
+let fields=type==='item'?f('kind','Categoria',['Serviço','Recompensa','VIP','Cupom','Promoção','Galeria','Avaliação'])+f('name','Nome ou título')+f('detail','Descrição ou URL HTTPS da foto','text',x.detail,true)+'<div id=amountBox>'+amountField(x.kind,x.amount)+'</div>'+f('minutes','Duração em minutos','number',x.minutes||0):x.role==='barbeiro'||role==='barbeiro'?f('name','Nome completo')+(id?'':cpfField())+f('photo_url','Foto de perfil · URL HTTPS','url',x.photo_url||'',true)+f('phone','Telefone','tel',x.phone||'',true)+f('whatsapp','WhatsApp com DDI','tel',x.whatsapp||'',true)+f('rate','Comissão (%)','number',x.rate||0)+f('specialties','Especialidades · separe por vírgula','text',x.specialties||'',true)+(id?'':f('pass','Senha inicial','password')):f('name','Nome completo')+(id?'':cpfField())+f('rate','Comissão (%)','number',x.rate||0)+(id?'':f('pass','Senha inicial','password'))
 form(type==='item'?'Catálogo':x.role||role,fields+(id||type==='item'?f('active','Ativo',['sim','não'],x.active===false?'não':'sim'):''),'Salvar',b=>{
  if(type==='item'){
  const points=b.kind==='Recompensa'
  b.amount=readAmount(b.amount,points)
  if(b.amount===null)return alert(points?'Informe pontos inteiros.':'Informe o preço em reais, como 25 ou 25,50.')
  }
+ if(type==='person'&&(x.role==='barbeiro'||role==='barbeiro')&&b.photo_url&&!/^https:\/\//.test(b.photo_url))return alert('A foto deve usar uma URL HTTPS.')
  return save(type,{...b,id,role:x.role||role})
 })
 if(type==='item'){
@@ -290,12 +291,28 @@ function searchable(list,render,hint,states=[]){
  return '<div class="search"><input id="find" type="search" aria-label="'+hint+'" placeholder="'+hint+'" oninput="filterList()">'+(states.length?'<select id="stateFilter" aria-label="Situação" onchange="filterList()"><option value="">Todas as situações</option>'+states.map(s=>'<option>'+s+'</option>').join('')+'</select>':'')+'</div><p id="matches" aria-live="polite"></p><div id="results">'+cards(list,render)+'</div>'
 }
 function peoplePage(role){
- const barber=role==='barbeiro'
- const list=users.filter(x=>x.role===role)
- return btn(barber?'Novo barbeiro':'Novo cliente',"edit('person',0,'"+role+"')")+searchable(list,x=>{
- const done=bookings.filter(b=>(barber?b.barber:b.client)===x.id&&b.status==='concluído')
- return '<small>'+(x.active?'Ativo':'Inativo')+'</small><h3>'+esc(x.name)+'</h3><p>'+done.length+' atendimentos · '+(barber?x.rate+'% de comissão':total(ledger.filter(l=>l.uid===x.id),'points')+' pontos')+'</p>'+btn('Editar',"edit('person',"+x.id+")")+(barber&&x.active?btn('Ver agenda','workerId='+x.id+';ownerPanel(0)'):!barber&&x.active?action('Excluir','delete',x.id):'')
+ const barber=role==='barbeiro',list=users.filter(x=>x.role===role)
+ if(!barber)return btn('Novo cliente',"edit('person',0,'cliente')")+searchable(list,x=>{
+ const done=bookings.filter(b=>b.client===x.id&&b.status==='concluído')
+ return '<small>'+(x.active?'Ativo':'Inativo')+'</small><h3>'+esc(x.name)+'</h3><p>'+done.length+' atendimentos · '+total(ledger.filter(l=>l.uid===x.id),'points')+' pontos</p>'+btn('Editar',"edit('person',"+x.id+")")+(x.active?action('Excluir','delete',x.id):'')
  },'Buscar por nome',['Ativo','Inativo'])
+ return '<div class="row"><p>Gerencie perfis, agenda e desempenho da equipe.</p>'+btn('＋ Novo barbeiro',"edit('person',0,'barbeiro')")+'</div>'+searchable(list,x=>{
+ const history=bookings.filter(b=>b.barber===x.id&&b.status==='concluído'),appointments=bookings.filter(b=>b.barber===x.id&&b.status!=='cancelado'),paid=appointments.filter(b=>b.paid)
+ const avatar=x.photo_url&&/^https:\/\//.test(x.photo_url)?'<img src="'+esc(x.photo_url)+'" alt="Foto de '+esc(x.name)+'" style="width:76px;height:76px;object-fit:cover;border-radius:50%;border:2px solid #dfb873">':'<div style="width:76px;height:76px;border-radius:50%;border:1px solid #dfb873;display:grid;place-items:center;color:#dfb873;font:26px Georgia">'+esc(x.name.split(/\s+/).slice(0,2).map(n=>n[0]||'').join('').toUpperCase())+'</div>'
+ return '<div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">'+avatar+'<div><small>'+(x.active?'● Ativo':'○ Inativo')+'</small><h3 style="margin:4px 0">'+esc(x.name)+'</h3><span>'+Number(x.rate||0)+'% de comissão</span></div></div><div class="metrics">'+metric('Atendimentos',history.length)+metric('Agendamentos',appointments.filter(b=>b.status==='reservado').length)+metric('Comissões pagas',money(total(paid,'commission')))+'</div>'+(x.phone?'<p>Telefone: '+esc(x.phone)+'</p>':'')+(x.whatsapp?'<p>WhatsApp: <a target="_blank" rel="noopener" href="https://wa.me/'+esc(x.whatsapp.replace(/\D/g,''))+'">'+esc(x.whatsapp)+'</a></p>':'')+(x.specialties?'<p>Especialidades: '+esc(x.specialties)+'</p>':'')+'<div class="row">'+btn('Editar cadastro',"edit('person',"+x.id+")")+btn('Ver agenda',"workerId="+x.id+";ownerPanel(0)")+btn('Histórico',"barberView("+x.id+",'history')")+btn('Financeiro',"barberView("+x.id+",'finance')")+(x.active?'<button class="line" onclick="confirmDeleteBarber('+x.id+')">Excluir barbeiro</button>':'')+'</div>'
+ },'Pesquisar barbeiro pelo nome',['Ativo','Inativo'])
+}
+function confirmDeleteBarber(id){
+ const barber=users.find(x=>x.id===id&&x.role==='barbeiro');if(!barber)return
+ box.innerHTML='<h3>Excluir barbeiro?</h3><p>Deseja realmente excluir <strong>'+esc(barber.name)+'</strong>?</p><p>Agendamentos, atendimentos e registros financeiros serão preservados. O profissional será desativado e deixará de aparecer para novos agendamentos.</p><div class="row"><button type="button" class="line" onclick="modal.close()">Cancelar</button><button type="button" onclick="save(\'deleteBarber\',{id:'+id+'})">Excluir barbeiro</button></div>';modal.showModal()
+}
+function barberView(id,tab){
+ const barber=users.find(x=>x.id===id&&x.role==='barbeiro');if(!barber)return ownerPanel(3)
+ const rows=bookings.filter(x=>x.barber===id).sort((x,y)=>y.t.localeCompare(x.t)),paid=rows.filter(x=>x.paid),pending=rows.filter(x=>x.status==='concluído'&&!x.paid),done=rows.filter(x=>x.status==='concluído')
+ let html='<div class="row"><h2>'+esc(barber.name)+'</h2>'+btn('← Voltar aos barbeiros','ownerPanel(3)')+'</div><p>'+(barber.active?'Ativo':'Inativo')+' · '+Number(barber.rate||0)+'% de comissão</p><div class="row">'+btn('Histórico',"barberView("+id+",'history')")+btn('Financeiro e comissões',"barberView("+id+",'finance')")+btn('Agenda',"workerId="+id+";ownerPanel(0)")+'</div>'
+ if(tab==='finance')html+='<div class="metrics">'+metric('Atendimentos concluídos',done.length)+metric('Receita recebida',money(total(paid,'amount')))+metric('Comissões pagas',money(total(paid,'commission')))+metric('A receber',money(total(pending,'price')*Number(barber.rate||0)/100))+'</div><h3>Comissões registradas</h3>'+cards(paid,x=>brDate(x.paid)+' · '+esc(x.label)+'<p>'+money(x.amount)+' · Comissão '+money(x.commission)+'</p>')+'<h3>Concluídos aguardando pagamento</h3>'+cards(pending,x=>brDate(x.t)+' · '+esc(x.label)+'<p>'+money(x.price)+' · Comissão estimada '+money(Math.round(x.price*Number(barber.rate||0)/100))+'</p>')
+ else html+='<h3>Histórico de atendimentos e agendamentos</h3>'+cards(rows,x=>'<small>'+esc(x.status)+'</small><h3>'+brDate(x.t)+' · '+x.t.slice(11,16)+'</h3>'+esc(x.customer)+'<p>'+esc(x.label)+' · '+money(x.price)+'</p>'+(x.paid?'Pago em '+brDate(x.paid)+' · Comissão '+money(x.commission):''))
+ main.innerHTML='<div class="office"><aside><small>Proprietário</small><h3>'+esc(me.name)+'</h3>'+sections.map((name,i)=>'<button onclick="ownerPanel('+i+')">'+name+'</button>').join('')+'</aside><section class="workspace">'+html+'</section></div>';scrollTo(0,0)
 }
 function finance(){
  const paid=bookings.filter(x=>x.paid&&x.paid.startsWith(financeMonth)),pending=bookings.filter(x=>!x.paid&&x.status==='concluído'&&x.t.startsWith(financeMonth))
