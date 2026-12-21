@@ -67,6 +67,7 @@ let owner=me?.role==='dono',staff=me?.role==='barbeiro'
 await q("create table if not exists products(id serial primary key,name text not null,price int not null check(price>=0),stock int not null default 0 check(stock>=0),active boolean default true,image text,created_at timestamptz default now())")
 await q("create table if not exists product_sales(id serial primary key,product int not null references products(id),product_name text not null,quantity int not null check(quantity>0),unit_price int not null,total int not null,created_at timestamptz default now())")
 await q("create table if not exists product_entries(id serial primary key,product int not null references products(id),product_name text not null,quantity int not null check(quantity>0),note text,created_at timestamptz default now())")
+await q("create table if not exists product_reservations(id serial primary key,client int not null references people(id),product int not null references products(id),product_name text not null,quantity int not null check(quantity>0),unit_price int not null,status text not null default 'solicitada',created_at timestamptz default now())")
 if(owner)await q('alter table people add column if not exists phone text, add column if not exists whatsapp text, add column if not exists specialties text, add column if not exists photo_url text')
 let cfg=(await one('select info from config')).info
 const cookie=t=>res.setHeader('Set-Cookie',cookieName+'='+t+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(t?604800:0)+(process.env.VERCEL?'; Secure':''))
@@ -77,7 +78,8 @@ const list=async()=>one(`select
 (select json_agg(x) from (select a.id,a.label,a.status,a.t,a.finish,a.service,a.client,a.barber,a.price,coalesce(p.name,a.guest_name) customer,case when $1 then a.guest_phone end phone,w.name worker,f.amount,case when $1 or a.barber=$2 then f.commission end commission,f.created paid from agenda a left join people p on client=p.id join people w on barber=w.id left join payments f on booking=a.id where allowed($2,client,barber) order by t)x) bookings,
 (select json_agg(l) from ledger l where uid=$2 or $1) ledger,
  (select coalesce(json_agg(p),'[]'::json) from (select id,name,price,stock,active,case when image is not null then '/api?product_photo='||id else null end image_url from products where active or $1 order by name)p) products,
- (select coalesce(json_agg(s),'[]'::json) from (select id,product,product_name,quantity,unit_price,total,created_at from product_sales where $1 order by created_at desc limit 50)s) sales`,owner,uid)
+ (select coalesce(json_agg(s),'[]'::json) from (select id,product,product_name,quantity,unit_price,total,created_at from product_sales where $1 order by created_at desc limit 50)s) sales,
+ (select coalesce(json_agg(r),'[]'::json) from (select r.id,r.product,r.product_name,r.quantity,r.unit_price,r.status,r.created_at,p.name customer from product_reservations r join people p on p.id=r.client where $1 order by r.created_at desc limit 100)r) productReservations`,owner,uid)
 if(a==='read'){
 let photos=[]
 if((await one("select to_regclass('photos') as t")).t)photos=await q('select f.id,f.title as name,p.name as worker,($1 or author=$2) as editable from photos f join people p on p.id=f.author order by f.id desc',owner,uid)
@@ -118,6 +120,14 @@ reply.photo=await one('insert into photos(author,title,jpeg) values($1,$2,$3) re
 }else if(a==='removePhoto'){
 check(owner||staff)
 check(await one('delete from photos where id=$1 and (author=$2 or $3) returning id',id,uid,owner))
+ }else if(a==='reserveProduct'){
+ check(me&&me.role==='cliente'&&!portal,'Entre em uma conta de cliente para reservar produtos')
+ const productId=num(b.product),quantity=num(b.quantity,1000000)
+ check(quantity>0,'Informe uma quantidade válida')
+ const product=await one('select id,name,price,stock,active from products where id=$1 for update',productId)
+ check(product&&product.active,'Produto indisponível')
+ check(product.stock>=quantity,'Estoque insuficiente para esta quantidade')
+ reply.reservation=await one("insert into product_reservations(client,product,product_name,quantity,unit_price) values($1,$2,$3,$4,$5) returning id,status,created_at",uid,product.id,product.name,quantity,product.price)
 }else if(a==='product'){
 check(owner,'Somente o proprietário pode cadastrar produtos')
 const name=str(b.name,120),price=num(b.price),stock=num(b.stock,1000000)
