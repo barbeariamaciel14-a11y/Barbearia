@@ -396,7 +396,7 @@ async function updateProductReservation(id,status){
  try{await api('updateProductReservation',{id,status,note});await refreshProductReservations();alert(status==='confirmada'?'Reserva confirmada! Estoque atualizado.':'Reserva recusada.')}
  catch(e){}
 }
-async function refreshProductReservations(){try{const d=await api('listProductReservations');productReservations=d.productReservations||[];ownerPanel(panelPage===9?9:10)}catch(e){}}
+async function refreshProductReservations(){try{const d=await api('read');productReservations=d.productReservations||[];products=d.products||products;sales=d.sales||sales;ownerPanel(panelPage===9?9:10)}catch(e){alert('Não foi possível carregar as reservas: '+e.message)}}
 function ownerPanel(page=panelPage){
  if(!admin||me?.role!=='dono')return
  panelPage=page
