@@ -1,7 +1,7 @@
 const adminRoute=location.pathname.replace(/\/$/,'')==='/admin'
 const main=document.querySelector('main'),modal=document.querySelector('dialog'),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;').replaceAll('>','&gt;'),money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),img=x=>/^https:\/\//.test(x)?'<img referrerpolicy="no-referrer" alt="Barbearia Maciel" src="'+esc(x)+'">':''
 const catalog=[{"name":"Corte tradicional","detail":"Corte na tesoura ou máquina com acabamento.","amount":3500,"kind":"Serviço"},{"name":"Corte + barba","detail":"Combo completo para renovar o visual.","amount":6000,"kind":"Serviço"},{"name":"Barba","detail":"Modelagem e acabamento.","amount":3000,"kind":"Serviço"},{"name":"Sobrancelha","detail":"Limpeza e alinhamento.","amount":1500,"kind":"Serviço"},{"name":"Pezinho","detail":"Contorno e acabamento.","amount":1200,"kind":"Serviço"},{"name":"Corte infantil","detail":"Corte para os pequenos.","amount":3000,"kind":"Serviço"}]
-let portfolio=[];let me,cfg,items,barbers,users,bookings,ledger,products=[],sales=[],admin,client,pending
+let portfolio=[];let me,cfg,items,barbers,users,bookings,ledger,products=[],sales=[],productReservations=[],admin,client,pending,pendingProduct=null
 const btn=(title,fn)=>'<button type="button" class=line onclick="'+fn+'">'+esc(title)+'</button>',cards=(arr,f)=>'<div class=grid>'+ (arr.length?arr.map(x=>'<article>'+f(x)+'</article>').join(''):'<p>Nenhum registro disponível.</p>')+'</div>'
 async function api(action,data={}){
 document.body.classList.add('loading')
@@ -14,7 +14,7 @@ try{d=await api('read')}catch{
  if(adminRoute||panel){main.innerHTML=warning;return}
  d={cfg:{},offline:true}
 }
-me=d.me;cfg=d.cfg;[items,barbers,users,bookings,ledger]=['items','barbers','users','bookings','ledger'].map(k=>d[k]||[]);products=d.products||[];sales=d.sales||[]
+me=d.me;cfg=d.cfg;[items,barbers,users,bookings,ledger]=['items','barbers','users','bookings','ledger'].map(k=>d[k]||[]);products=d.products||[];sales=d.sales||[];productReservations=d.productReservations||[]
 admin=me?.role==='dono';client=me?.role==='cliente'
 access.textContent=me?'Meu painel':'Minha conta'
 if(img(cfg.logo))brand.innerHTML=img(cfg.logo)
@@ -61,6 +61,7 @@ if(r.code)prompt('Guarde o código privado de recuperação. Ele só aparece uma
 else if(!['login','logout'].includes(a))alert('Operação concluída.')
 await load(true)
 if(pending&&client){let p=pending;pending=null;book(...p)}
+if(pendingProduct&&client){let p=pendingProduct;pendingProduct=null;reserveProduct(p.id,p.qty)}
 }
 function ownerLogin(mode){
  const setup=mode==='register',reset=mode==='reset'
@@ -75,17 +76,24 @@ function auth(a='login'){
 let title={login:'Entrar',register:'Criar conta',reset:'Redefinir senha'}
 form(title[a],(a==='register'?field('name','Nome completo'):'')+usernameField()+(a==='reset'?field('code','Código de recuperação'):'')+field('pass','Senha','password'),title[a],b=>save(a,b),Object.keys(title).filter(k=>k!==a).map(k=>btn(title[k],"auth('"+k+"')")).join(''))}
 const options=xs=>xs.map(x=>[x.id,x.name])
-function reserveProduct(id){
+async function reserveProduct(id,quantity=null){
  const p=products.find(x=>Number(x.id)===Number(id)&&x.active!==false)
  if(!p)return alert('Este produto não está disponível.')
- const input=document.getElementById('product-qty-'+id),qty=Number(input?.value),stock=Number(p.stock)||0
+ const input=document.getElementById('product-qty-'+id),qty=Number(quantity??input?.value),stock=Number(p.stock)||0
  if(!Number.isInteger(qty)||qty<1)return alert('Escolha uma quantidade válida.')
  if(qty>stock)return alert('Temos apenas '+stock+' unidade(s) em estoque.')
+ if(!me||!client){pendingProduct={id,qty};return auth('login')}
  const raw=String(cfg?.phone||'').replace(/\\D/g,'')
  if(!raw)return alert('O WhatsApp da barbearia ainda não foi cadastrado em Funcionamento.')
  const phone=raw.startsWith('55')?raw:'55'+raw
- const message='Olá! Gostaria de fazer uma reserva de produto na barbearia.\\n\\nProduto: '+p.name+'\\n\\nPreço: '+money(p.price)+'\\n\\nQuantidade: '+qty+'\\n\\nGostaria de confirmar a disponibilidade para retirada.'
- window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank','noopener')
+ const message='Olá! Gostaria de confirmar minha reserva de produto.\n\nProduto: '+p.name+'\nPreço: '+money(p.price)+'\nQuantidade: '+qty+'\nNome: '+me.name+'\nPor favor, confirme a disponibilidade para retirada.'
+ const popup=window.open('about:blank','_blank')
+ try{
+  await api('reserveProduct',{product:id,quantity:qty})
+  if(popup)popup.location.href='https://wa.me/'+phone+'?text='+encodeURIComponent(message)
+  else location.href='https://wa.me/'+phone+'?text='+encodeURIComponent(message)
+  alert('Solicitação registrada! Ela já aparece no painel da barbearia.')
+ }catch(e){if(popup)popup.close()}
 }
 function book(s=0,w=0,id=0,preferred=''){
 if(!cfg.open||!barbers.length||!items.some(x=>x.active&&x.kind==='Serviço')){form('Agenda em preparação','<p>As reservas online ainda não abriram. Consulte os serviços e valores disponíveis.</p>','Ver serviços',()=>{modal.close();location.href='/#servicos'},cfg.phone?'<a class=btn href="https://wa.me/'+cfg.phone+'">Falar no WhatsApp</a>':'');return}if(!me){pending=[s,w,id];return auth()}
@@ -421,6 +429,7 @@ function ownerPanel(page=panelPage){
    +'<article><h3>Estoque baixo</h3>'+(low.length?low.map(x=>'<p>'+esc(x.name)+' · '+Number(x.stock)+' unidade(s) '+btn('Repor estoque','stockEntryForm('+x.id+')')+'</p>').join(''):'<p>Todos os produtos ativos têm mais de 5 unidades.</p>')+'</article>'
    +'<h3>Produtos cadastrados</h3>'+productCards
    +'<h3>Histórico de vendas</h3>'+salesCards
+   +'<h3>Reservas de produtos</h3>'+cards(productReservations,x=>'<small>'+esc(x.status==='solicitada'?'Aguardando confirmação':x.status)+'</small><h3>'+esc(x.product_name)+'</h3><p>Cliente: '+esc(x.customer)+' · Quantidade: '+x.quantity+'</p><p>Valor: '+money(x.unit_price*x.quantity)+'</p><small>'+new Date(x.created_at).toLocaleString('pt-BR')+'</small>')
   }
  if(page===5)content+=finance()
  if(page===7)content=galleryView(true)
