@@ -348,6 +348,7 @@ function ownerPanel(page=panelPage){
  if(page===7)content=galleryView(true)
  if(page===8)content+='<article><small>Funcionamento</small><h3>'+esc(cfg.open?cfg.open+' – '+cfg.close:'Defina os horários')+'</h3><p>'+esc(cfg.address)+' '+esc(cfg.phone)+'</p>'+btn('Editar funcionamento e contato','config()')+'</article><h3>Conteúdo do site</h3>'+btn('Adicionar avaliação',"edit('item',0,'cliente',{kind:'Avaliação'})")+cards(items.filter(x=>['Galeria','Avaliação'].includes(x.kind)),x=>esc(x.name)+btn('Editar',"edit('item',"+x.id+")"))
  main.innerHTML=`<div class="office"><aside><small>Proprietário</small><h3>${esc(me.name)}</h3><div>${sections.map((name,i)=>'<button class="'+(i===page?'chosen':'')+'" onclick="ownerPanel('+i+')">'+name+'</button>').join('')}</div>${btn('Sair',"save('logout')")}</aside><section class="workspace">${content}</section></div>`
+ if(page===3)filterList()
  scrollTo(0,0)
 }
 
