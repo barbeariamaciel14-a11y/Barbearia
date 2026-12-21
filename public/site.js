@@ -84,8 +84,8 @@ async function reserveProduct(id,quantity=null){
  if(qty>stock)return alert('Temos apenas '+stock+' unidade(s) em estoque.')
  if(!me||!client){pendingProduct={id,qty};return auth('login')}
  try{
-  await api('reserveProduct',{product:id,quantity:qty})
-  alert('Reserva registrada com sucesso! A barbearia poderá consultar seu pedido no painel.')
+  const result=await api('reserveProduct',{product:id,quantity:qty})
+  alert('Reserva #'+result.reservation.id+' registrada com sucesso! A barbearia poderá consultar seu pedido no painel.')
  }catch(e){}
 }
 function book(s=0,w=0,id=0,preferred=''){
@@ -387,7 +387,7 @@ function finance(){
  <h3>Atendimentos a receber</h3>${cards(pending,x=>esc(x.customer)+' · '+brDate(x.t)+'<p>'+esc(x.label)+' · '+money(x.price)+'</p>'+action('Registrar pagamento','pay',x.id))}
  <h3>Pagamentos registrados</h3>${cards(paid.sort((a,b)=>b.paid.localeCompare(a.paid)),x=>brDate(x.paid)+' · '+esc(x.customer)+'<p>'+esc(x.label)+' · '+esc(x.worker)+'</p><b>'+money(x.amount)+'</b>')}`
 }
-async function refreshProductReservations(){try{const d=await api('read');productReservations=d.productReservations||[];ownerPanel(10)}catch(e){}}
+async function refreshProductReservations(){try{const d=await api('listProductReservations');productReservations=d.productReservations||[];ownerPanel(panelPage===9?9:10)}catch(e){}}
 function ownerPanel(page=panelPage){
  if(!admin||me?.role!=='dono')return
  panelPage=page
